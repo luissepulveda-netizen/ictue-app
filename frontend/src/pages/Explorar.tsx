@@ -1,0 +1,287 @@
+import { useMemo, useState } from 'react'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { useData } from '../context/DataContext'
+import { Cargando, ErrorCarga } from '../components/EstadoCarga'
+import {
+  acumuladoTodosLosAnios,
+  agruparReuniones,
+  comparativoMesTodosLosAnios,
+  idAreaPrincipal,
+  rankingExpositores,
+  serieSemanalTotal,
+  totalesPorAnioHastaFecha,
+} from '../lib/aggregate'
+import { formatFechaCorta, formatNumero } from '../lib/format'
+
+type Vista = 'semanal' | 'mensual' | 'acumulado' | 'anual' | 'expositores'
+
+const VISTAS: { id: Vista; label: string }[] = [
+  { id: 'semanal', label: 'Tendencia semanal' },
+  { id: 'mensual', label: 'Comparativo mensual' },
+  { id: 'acumulado', label: 'Acumulado del año' },
+  { id: 'anual', label: 'Comparativo por año' },
+  { id: 'expositores', label: 'Por expositor' },
+]
+
+const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+
+const COLOR_ACTUAL = '#dc2626'
+const COLORES_ANTERIORES = ['#78716c', '#a8a29e', '#d6d3d1']
+
+export default function Explorar() {
+  const { filas, areas, loading, error } = useData()
+  const reuniones = useMemo(() => agruparReuniones(filas), [filas])
+  const areaPrincipalId = useMemo(() => idAreaPrincipal(reuniones), [reuniones])
+  const areasActivas = useMemo(() => areas.filter((a) => a.activo), [areas])
+
+  const [areaId, setAreaId] = useState<string>('')
+  const [vista, setVista] = useState<Vista>('semanal')
+  const [mes, setMes] = useState<number>(new Date().getMonth() + 1)
+
+  const areaSeleccionada = areaId || areaPrincipalId || ''
+
+  if (loading) return <Cargando />
+  if (error) return <ErrorCarga mensaje={error} />
+  if (!areaPrincipalId) {
+    return <p className="text-stone-500">Aún no hay datos suficientes para explorar.</p>
+  }
+
+  return (
+    <div className="space-y-6">
+      <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+        <div className="flex flex-wrap items-center gap-4">
+          <div>
+            <label className="mb-1 block text-xs font-medium text-stone-500">Área de servicio</label>
+            <select
+              value={areaSeleccionada}
+              onChange={(e) => setAreaId(e.target.value)}
+              className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+            >
+              {areasActivas.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.nombre}
+                </option>
+              ))}
+            </select>
+          </div>
+          {vista === 'mensual' && (
+            <div>
+              <label className="mb-1 block text-xs font-medium text-stone-500">Mes</label>
+              <select
+                value={mes}
+                onChange={(e) => setMes(Number(e.target.value))}
+                className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
+              >
+                {NOMBRES_MES.map((nombre, i) => (
+                  <option key={nombre} value={i + 1}>
+                    {nombre}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-2 border-t border-stone-100 pt-4">
+          {VISTAS.map((v) => (
+            <button
+              key={v.id}
+              onClick={() => setVista(v.id)}
+              className={`rounded-full px-3 py-1.5 text-sm font-medium transition ${
+                vista === v.id ? 'bg-red-600 text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+        {vista === 'semanal' && <VistaSemanal reuniones={reuniones} areaId={areaSeleccionada} />}
+        {vista === 'mensual' && <VistaMensual reuniones={reuniones} areaId={areaSeleccionada} mes={mes} />}
+        {vista === 'acumulado' && <VistaAcumulado reuniones={reuniones} areaId={areaSeleccionada} />}
+        {vista === 'anual' && <VistaAnual reuniones={reuniones} areaId={areaSeleccionada} />}
+        {vista === 'expositores' && <VistaExpositores reuniones={reuniones} areaPrincipalId={areaPrincipalId} />}
+      </section>
+    </div>
+  )
+}
+
+function VistaSemanal({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
+  const data = serieSemanalTotal(reuniones, areaId, 20)
+  return (
+    <div>
+      <h2 className="mb-4 text-base font-semibold text-stone-800">Tendencia semanal (últimas 20 semanas con datos)</h2>
+      <div className="h-80 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+            <XAxis dataKey="etiqueta" tick={{ fontSize: 11 }} stroke="#94a3b8" />
+            <YAxis tick={{ fontSize: 11 }} stroke="#94a3b8" />
+            <Tooltip formatter={(v) => formatNumero(Number(v))} />
+            <Line type="monotone" dataKey="total" stroke={COLOR_ACTUAL} strokeWidth={2.5} dot={{ r: 3 }} name="Asistentes" />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  )
+}
+
+function VistaMensual({
+  reuniones,
+  areaId,
+  mes,
+}: {
+  reuniones: ReturnType<typeof agruparReuniones>
+  areaId: string
+  mes: number
+}) {
+  const data = comparativoMesTodosLosAnios(reuniones, areaId, mes)
+  const truncado = data.some((d) => d.truncado)
+  const reunionesUsadas = data.find((d) => d.truncado)?.reunionesUsadas ?? 0
+  return (
+    <div>
+      <h2 className="mb-1 text-base font-semibold text-stone-800">
+        Comparativo de {NOMBRES_MES[mes - 1]} — todos los años
+      </h2>
+      <p className="mb-4 text-xs text-stone-400">
+        {truncado
+          ? `Este mes está en curso: se comparan las primeras ${reunionesUsadas} reuniones de cada año, para una comparación justa.`
+          : 'Mes completo — se compara el total de cada año.'}
+      </p>
+      <div className="h-80 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+            <XAxis dataKey="anio" tick={{ fontSize: 11 }} stroke="#94a3b8" />
+            <YAxis tick={{ fontSize: 11 }} stroke="#94a3b8" />
+            <Tooltip formatter={(v) => formatNumero(Number(v))} />
+            <Bar dataKey="total" name={NOMBRES_MES[mes - 1]} fill={COLOR_ACTUAL} radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  )
+}
+
+function VistaAcumulado({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
+  const data = acumuladoTodosLosAnios(reuniones, areaId)
+  const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b).map(String)
+  const anioMasReciente = anios[anios.length - 1]
+  return (
+    <div>
+      <h2 className="mb-4 text-base font-semibold text-stone-800">Acumulado del año — todos los años, hasta el mes en curso</h2>
+      <div className="h-80 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <LineChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+            <XAxis dataKey="nombreMes" tick={{ fontSize: 11 }} stroke="#94a3b8" />
+            <YAxis tick={{ fontSize: 11 }} stroke="#94a3b8" />
+            <Tooltip formatter={(v) => formatNumero(Number(v))} />
+            <Legend />
+            {anios.map((anio, i) => {
+              const esActual = anio === anioMasReciente
+              const posDesdeElFinal = anios.length - 1 - i
+              return (
+                <Line
+                  key={anio}
+                  type="monotone"
+                  dataKey={anio}
+                  name={anio}
+                  stroke={esActual ? COLOR_ACTUAL : COLORES_ANTERIORES[(posDesdeElFinal - 1) % COLORES_ANTERIORES.length]}
+                  strokeWidth={esActual ? 2.5 : 1.75}
+                  strokeDasharray={esActual ? undefined : '5 4'}
+                  dot={esActual ? { r: 3 } : false}
+                />
+              )
+            })}
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
+  )
+}
+
+function VistaAnual({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
+  const data = totalesPorAnioHastaFecha(reuniones, areaId)
+  return (
+    <div>
+      <h2 className="mb-1 text-base font-semibold text-stone-800">Total de asistencia por año</h2>
+      <p className="mb-4 text-xs text-stone-400">
+        Cada año pasado se corta en la misma fecha (día y mes) de hoy, para comparar en igualdad de condiciones con el año en curso.
+      </p>
+      <div className="h-80 w-full">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 0 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+            <XAxis dataKey="anio" tick={{ fontSize: 11 }} stroke="#94a3b8" />
+            <YAxis tick={{ fontSize: 11 }} stroke="#94a3b8" />
+            <Tooltip formatter={(v) => formatNumero(Number(v))} />
+            <Bar dataKey="total" name="Total a la fecha" fill={COLOR_ACTUAL} radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {data.map((d) => (
+          <div key={d.anio} className="rounded-lg bg-stone-50 p-3 text-center">
+            <p className="text-xs text-stone-400">{d.anio}</p>
+            <p className="text-lg font-bold text-stone-700">{formatNumero(d.total)}</p>
+            <p className="text-xs text-stone-400">prom. {formatNumero(d.promedio)}/reunión</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function VistaExpositores({
+  reuniones,
+  areaPrincipalId,
+}: {
+  reuniones: ReturnType<typeof agruparReuniones>
+  areaPrincipalId: string
+}) {
+  const data = rankingExpositores(reuniones, areaPrincipalId)
+  return (
+    <div>
+      <h2 className="mb-1 text-base font-semibold text-stone-800">Asistencia promedio por expositor</h2>
+      <p className="mb-4 text-xs text-stone-400">Solo considera el área principal (Culto). Útil para planificar próximas fechas.</p>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[420px] text-left text-sm">
+          <thead>
+            <tr className="border-b border-stone-200 text-xs uppercase text-stone-400">
+              <th className="py-2 pr-2">Expositor</th>
+              <th className="px-2 py-2 text-right">Reuniones</th>
+              <th className="px-2 py-2 text-right">Promedio</th>
+              <th className="px-2 py-2 text-right">Total</th>
+              <th className="py-2 pl-2 text-right">Última vez</th>
+            </tr>
+          </thead>
+          <tbody>
+            {data.map((e) => (
+              <tr key={e.expositor} className="border-b border-stone-100 hover:bg-stone-50">
+                <td className="py-2 pr-2 font-medium text-stone-700">{e.expositor}</td>
+                <td className="px-2 py-2 text-right text-stone-500">{e.reuniones}</td>
+                <td className="px-2 py-2 text-right font-semibold text-stone-700">{formatNumero(e.promedio)}</td>
+                <td className="px-2 py-2 text-right text-stone-500">{formatNumero(e.total)}</td>
+                <td className="py-2 pl-2 text-right text-stone-400">{formatFechaCorta(e.ultimaFecha)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}

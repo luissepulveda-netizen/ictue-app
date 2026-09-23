@@ -1,0 +1,10 @@
+# Sistema operativo / editor
+.DS_Store
+Thumbs.db
+*.swp
+
+# Archivos temporales de Office al tener el Excel abierto
+~$*.xlsx
+
+# Caché local del CLI de Supabase (no es estado del proyecto)
+supabase/.temp/

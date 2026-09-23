@@ -1,0 +1,82 @@
+[
+  {
+    "nombre": "Culto",
+    "color": "#4f46e5",
+    "orden": 1,
+    "es_principal": true,
+    "id": "Culto",
+    "activo": true
+  },
+  {
+    "nombre": "UNT Kids",
+    "color": "#f59e0b",
+    "orden": 2,
+    "es_principal": false,
+    "id": "UNT Kids",
+    "activo": true
+  },
+  {
+    "nombre": "UNT Teens",
+    "color": "#ec4899",
+    "orden": 3,
+    "es_principal": false,
+    "id": "UNT Teens",
+    "activo": true
+  },
+  {
+    "nombre": "UNT Jóvenes",
+    "color": "#8b5cf6",
+    "orden": 4,
+    "es_principal": false,
+    "id": "UNT Jóvenes",
+    "activo": true
+  },
+  {
+    "nombre": "UNT Plus",
+    "color": "#a855f7",
+    "orden": 5,
+    "es_principal": false,
+    "id": "UNT Plus",
+    "activo": true
+  },
+  {
+    "nombre": "Mujeres",
+    "color": "#e11d48",
+    "orden": 6,
+    "es_principal": false,
+    "id": "Mujeres",
+    "activo": true
+  },
+  {
+    "nombre": "Hombres",
+    "color": "#0ea5e9",
+    "orden": 7,
+    "es_principal": false,
+    "id": "Hombres",
+    "activo": true
+  },
+  {
+    "nombre": "Urbano & Influencers",
+    "color": "#14b8a6",
+    "orden": 8,
+    "es_principal": false,
+    "id": "Urbano & Influencers",
+    "activo": true
+  },
+  {
+    "nombre": "Vigilia",
+    "color": "#334155",
+    "orden": 9,
+    "es_principal": false,
+    "id": "Vigilia",
+    "activo": true
+  },
+  {
+    "nombre": "Kairos",
+    "color": "#65a30d",
+    "orden": 10,
+    "es_principal": false,
+    "id": "Kairos",
+    "activo": true
+  }
+]
