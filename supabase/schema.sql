@@ -160,7 +160,7 @@ alter view public.v_asistencia set (security_invoker = true);
 -- 8. Catálogo inicial de áreas de servicio
 -- ============================================================
 insert into public.areas_servicio (nombre, color, orden, activo, es_principal) values
-  ('Culto',                '#4f46e5', 1, true, true),
+  ('Reunión',              '#4f46e5', 1, true, true),
   ('UNT Kids',             '#f59e0b', 2, true, false),
   ('UNT Teens',            '#ec4899', 3, true, false),
   ('UNT Jóvenes',          '#8b5cf6', 4, true, false),

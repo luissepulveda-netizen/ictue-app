@@ -1,6 +1,7 @@
 import { formatFechaCorta, formatNumero, formatPorcentaje, formatHora, NOMBRES_DIA_SEMANA } from './format'
 import type { ReunionAgregada, ResumenInstante } from './aggregate'
 import { rankingExpositores } from './aggregate'
+import { conTitulo } from './genero'
 
 function nombreDia(diaSemanaNum: number): string {
   return NOMBRES_DIA_SEMANA[diaSemanaNum - 1] ?? ''
@@ -13,7 +14,7 @@ function formatFechaSinDia(fechaISO: string): string {
   )
 }
 
-/** Genera 2 a 4 frases de análisis en español, en tono pastoral y orientado a decisiones,
+/** Genera 2 a 5 frases de análisis en español, en tono pastoral y orientado a decisiones,
  * a partir del resumen de un horario específico (p.ej. "domingo 11:00"). */
 export function generarAnalisisInstante(
   resumen: ResumenInstante,
@@ -22,10 +23,11 @@ export function generarAnalisisInstante(
 ): string[] {
   const frases: string[] = []
   const dia = nombreDia(resumen.diaSemanaNum)
+  const expositoresConTitulo = resumen.expositores.map(conTitulo)
 
   let f1 = `El ${dia} ${formatFechaSinDia(resumen.fecha)} a las ${formatHora(resumen.hora)} h se registraron ${formatNumero(resumen.total)} asistentes en total`
-  if (resumen.expositores.length > 0) {
-    f1 += `, con ${resumen.expositores.join(' y ')} como expositor${resumen.expositores.length > 1 ? 'es' : ''}`
+  if (expositoresConTitulo.length > 0) {
+    f1 += `, con ${expositoresConTitulo.join(' y ')} como expositor${expositoresConTitulo.length > 1 ? 'es' : ''}`
   }
   f1 += '.'
   frases.push(f1)
@@ -51,7 +53,21 @@ export function generarAnalisisInstante(
   }
 
   const principalDelInstante = resumen.porArea.find((a) => a.areaId === areaPrincipalId)
-  if (resumen.expositores.length === 1 && principalDelInstante) {
+
+  // Análisis atractivo #1: cómo viene este horario comparado con su propio promedio del
+  // último año (reemplaza la comparación con "el top de la historia").
+  if (resumen.comparativoSlot && resumen.comparativoSlot.reunionesUsadas >= 3) {
+    const { variacion, promedio, reunionesUsadas } = resumen.comparativoSlot
+    if (variacion !== null && Math.abs(variacion) >= 5) {
+      const dirPalabra = variacion >= 0 ? 'por sobre' : 'por debajo de'
+      frases.push(
+        `Este horario (${dia} ${formatHora(resumen.hora)} h) está un ${formatPorcentaje(Math.abs(variacion)).replace('+', '')} ${dirPalabra} su promedio de los últimos 12 meses (${formatNumero(promedio)} asistentes, en ${reunionesUsadas} reuniones).`,
+      )
+    }
+  }
+
+  // Análisis atractivo #2: cómo viene el expositor contra su propio promedio histórico.
+  if (expositoresConTitulo.length === 1 && principalDelInstante) {
     const expositor = resumen.expositores[0]
     const ranking = rankingExpositores(reuniones, areaPrincipalId)
     const stats = ranking.find((r) => r.expositor === expositor)
@@ -60,15 +76,9 @@ export function generarAnalisisInstante(
       if (Math.abs(vsPromedio) >= 5) {
         const dirPalabra = vsPromedio >= 0 ? 'por sobre' : 'por debajo de'
         frases.push(
-          `${expositor} predicó un ${formatPorcentaje(Math.abs(vsPromedio)).replace('+', '')} ${dirPalabra} su propio promedio histórico en Culto (${formatNumero(stats.promedio)} asistentes en ${stats.reuniones} reuniones).`,
+          `${conTitulo(expositor)} predicó un ${formatPorcentaje(Math.abs(vsPromedio)).replace('+', '')} ${dirPalabra} su propio promedio histórico en ${principalDelInstante.areaNombre} (${formatNumero(stats.promedio)} asistentes en ${stats.reuniones} reuniones).`,
         )
       }
-    }
-    const top = ranking.filter((r) => r.reuniones >= 3)[0]
-    if (top && top.expositor !== expositor) {
-      frases.push(
-        `Para referencia al planificar próximos expositores: ${top.expositor} tiene el mayor promedio histórico de asistencia en Culto (${formatNumero(top.promedio)}, en ${top.reuniones} reuniones).`,
-      )
     }
   }
 

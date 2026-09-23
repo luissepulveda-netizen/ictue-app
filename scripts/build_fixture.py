@@ -12,7 +12,7 @@ SEED = BASE / "data" / "seed.json"
 OUT_DIR = BASE / "frontend" / "public"
 
 AREAS = [
-    {"nombre": "Culto", "color": "#4f46e5", "orden": 1, "es_principal": True},
+    {"nombre": "Reunión", "color": "#4f46e5", "orden": 1, "es_principal": True},
     {"nombre": "UNT Kids", "color": "#f59e0b", "orden": 2, "es_principal": False},
     {"nombre": "UNT Teens", "color": "#ec4899", "orden": 3, "es_principal": False},
     {"nombre": "UNT Jóvenes", "color": "#8b5cf6", "orden": 4, "es_principal": False},

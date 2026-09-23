@@ -30,7 +30,7 @@ OUT = BASE / "data" / "seed.json"
 
 # Normalización de nombres de área (ver ARQUITECTURA / auditoría de datos)
 AREA_MAP = {
-    "Culto": "Culto",
+    "Culto": "Reunión",  # renombrada en el catálogo (área principal) — ver LOOK_AND_FEEL/pedido del usuario
     "UNT Kids": "UNT Kids",
     "Kids": "UNT Kids",
     "UNT Teens": "UNT Teens",

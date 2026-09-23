@@ -19,15 +19,18 @@ import {
   comparativoMesTodosLosAnios,
   idAreaPrincipal,
   rankingExpositores,
+  seriesPorSlot,
   serieSemanalTotal,
   totalesPorAnioHastaFecha,
 } from '../lib/aggregate'
 import { formatFechaCorta, formatNumero } from '../lib/format'
+import { conTitulo } from '../lib/genero'
 
-type Vista = 'semanal' | 'mensual' | 'acumulado' | 'anual' | 'expositores'
+type Vista = 'semanal' | 'pordia' | 'mensual' | 'acumulado' | 'anual' | 'expositores'
 
 const VISTAS: { id: Vista; label: string }[] = [
   { id: 'semanal', label: 'Tendencia semanal' },
+  { id: 'pordia', label: 'Por día de reunión' },
   { id: 'mensual', label: 'Comparativo mensual' },
   { id: 'acumulado', label: 'Acumulado del año' },
   { id: 'anual', label: 'Comparativo por año' },
@@ -44,6 +47,7 @@ export default function Explorar() {
   const reuniones = useMemo(() => agruparReuniones(filas), [filas])
   const areaPrincipalId = useMemo(() => idAreaPrincipal(reuniones), [reuniones])
   const areasActivas = useMemo(() => areas.filter((a) => a.activo), [areas])
+  const nombreAreaPrincipal = areas.find((a) => a.id === areaPrincipalId)?.nombre ?? 'principal'
 
   const [areaId, setAreaId] = useState<string>('')
   const [vista, setVista] = useState<Vista>('semanal')
@@ -110,10 +114,13 @@ export default function Explorar() {
 
       <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
         {vista === 'semanal' && <VistaSemanal reuniones={reuniones} areaId={areaSeleccionada} />}
+        {vista === 'pordia' && <VistaPorDia reuniones={reuniones} areaId={areaSeleccionada} />}
         {vista === 'mensual' && <VistaMensual reuniones={reuniones} areaId={areaSeleccionada} mes={mes} />}
         {vista === 'acumulado' && <VistaAcumulado reuniones={reuniones} areaId={areaSeleccionada} />}
         {vista === 'anual' && <VistaAnual reuniones={reuniones} areaId={areaSeleccionada} />}
-        {vista === 'expositores' && <VistaExpositores reuniones={reuniones} areaPrincipalId={areaPrincipalId} />}
+        {vista === 'expositores' && (
+          <VistaExpositores reuniones={reuniones} areaPrincipalId={areaPrincipalId} nombreAreaPrincipal={nombreAreaPrincipal} />
+        )}
       </section>
     </div>
   )
@@ -249,15 +256,19 @@ function VistaAnual({ reuniones, areaId }: { reuniones: ReturnType<typeof agrupa
 function VistaExpositores({
   reuniones,
   areaPrincipalId,
+  nombreAreaPrincipal,
 }: {
   reuniones: ReturnType<typeof agruparReuniones>
   areaPrincipalId: string
+  nombreAreaPrincipal: string
 }) {
   const data = rankingExpositores(reuniones, areaPrincipalId)
   return (
     <div>
       <h2 className="mb-1 text-base font-semibold text-stone-800">Asistencia promedio por expositor</h2>
-      <p className="mb-4 text-xs text-stone-400">Solo considera el área principal (Culto). Útil para planificar próximas fechas.</p>
+      <p className="mb-4 text-xs text-stone-400">
+        Solo considera el área principal ({nombreAreaPrincipal}). Útil para planificar próximas fechas.
+      </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[420px] text-left text-sm">
           <thead>
@@ -272,7 +283,7 @@ function VistaExpositores({
           <tbody>
             {data.map((e) => (
               <tr key={e.expositor} className="border-b border-stone-100 hover:bg-stone-50">
-                <td className="py-2 pr-2 font-medium text-stone-700">{e.expositor}</td>
+                <td className="py-2 pr-2 font-medium text-stone-700">{conTitulo(e.expositor)}</td>
                 <td className="px-2 py-2 text-right text-stone-500">{e.reuniones}</td>
                 <td className="px-2 py-2 text-right font-semibold text-stone-700">{formatNumero(e.promedio)}</td>
                 <td className="px-2 py-2 text-right text-stone-500">{formatNumero(e.total)}</td>
@@ -281,6 +292,34 @@ function VistaExpositores({
             ))}
           </tbody>
         </table>
+      </div>
+    </div>
+  )
+}
+
+function VistaPorDia({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
+  const slots = seriesPorSlot(reuniones, areaId, 12)
+  return (
+    <div>
+      <h2 className="mb-1 text-base font-semibold text-stone-800">Tendencia por día de reunión</h2>
+      <p className="mb-4 text-xs text-stone-400">Últimas 12 veces de cada horario, por separado (no se mezclan entre sí).</p>
+      <div className="grid gap-6 sm:grid-cols-2">
+        {slots.map((slot) => (
+          <div key={`${slot.diaSemanaNum}-${slot.hora}`} className="rounded-xl border border-stone-100 p-3">
+            <h3 className="mb-2 text-sm font-semibold text-stone-700">{slot.etiqueta}</h3>
+            <div className="h-48 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={slot.puntos} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                  <XAxis dataKey="etiqueta" tick={{ fontSize: 10 }} stroke="#94a3b8" />
+                  <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" width={40} />
+                  <Tooltip formatter={(v) => formatNumero(Number(v))} />
+                  <Line type="monotone" dataKey="total" stroke={COLOR_ACTUAL} strokeWidth={2} dot={{ r: 2.5 }} name="Asistentes" />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   )

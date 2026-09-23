@@ -14,6 +14,7 @@ import {
 } from '../lib/aggregate'
 import { formatFechaCorta, formatFechaLarga, formatHora, formatNumero, capitalizar, NOMBRES_DIA_SEMANA } from '../lib/format'
 import { generarAnalisisInstante } from '../lib/insights'
+import { conTitulo } from '../lib/genero'
 
 const COLOR_ACTUAL = '#dc2626' // red-600
 const COLORES_ANTERIORES = ['#78716c', '#a8a29e', '#d6d3d1'] // stone-500/400/300, del más al menos reciente
@@ -105,12 +106,31 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
               <DeltaBadge valor={resumen.comparativoMensual.variacion} etiqueta={`vs. mes ${resumen.comparativoMensual.anioAnterior}`} />
             </div>
           </div>
+          <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-red-100/80">
+            <strong className="font-semibold">vs. semana pasada</strong>: la misma reunión (mismo día y horario) de 7
+            días atrás. <strong className="font-semibold">vs. mes {resumen.comparativoMensual.anioAnterior}</strong>:
+            lo acumulado este mes hasta hoy, contra la misma cantidad de reuniones del mismo mes del año pasado.
+          </p>
 
           {resumen.totalDelDia !== resumen.total && (
             <p className="mt-2 text-xs text-red-100">
               Total del día completo (todas las reuniones): <span className="font-semibold">{formatNumero(resumen.totalDelDia)}</span>
             </p>
           )}
+
+          {/* Acumulados del año y del mes, en curso */}
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="rounded-xl bg-white/15 p-4 backdrop-blur">
+              <p className="text-xs font-medium uppercase tracking-wide text-red-100">📅 Acumulado {resumen.comparativoAnual.anioActual}</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">{formatNumero(resumen.comparativoAnual.totalActual)}</p>
+              <DeltaBadge valor={resumen.comparativoAnual.variacion} etiqueta={`vs. ${resumen.comparativoAnual.anioAnterior} a la fecha`} />
+            </div>
+            <div className="rounded-xl bg-white/15 p-4 backdrop-blur">
+              <p className="text-xs font-medium uppercase tracking-wide text-red-100">🗓️ Acumulado del mes</p>
+              <p className="mt-1 text-2xl font-bold tabular-nums">{formatNumero(resumen.comparativoMensual.totalActual)}</p>
+              <DeltaBadge valor={resumen.comparativoMensual.variacion} etiqueta={`vs. mes ${resumen.comparativoMensual.anioAnterior}`} />
+            </div>
+          </div>
         </div>
 
         {resumen.porArea.length > 1 && (
@@ -182,6 +202,20 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
           <p className="mb-3 text-xs text-stone-400">
             Último año hasta el {formatFechaCorta(resumen.fecha)} · 5 o más reuniones
           </p>
+
+          {resumen.comparativoSlot && (
+            <div className="mb-4 rounded-lg bg-stone-50 p-3">
+              <p className="text-xs text-stone-500">
+                Este horario ({NOMBRES_DIA_SEMANA[resumen.diaSemanaNum - 1]} {formatHora(resumen.hora)} h) vs. su
+                promedio del último año ({formatNumero(resumen.comparativoSlot.promedio)}, en{' '}
+                {resumen.comparativoSlot.reunionesUsadas} reuniones):
+              </p>
+              <div className="mt-1.5">
+                <DeltaBadge valor={resumen.comparativoSlot.variacion} etiqueta="vs. promedio del horario" />
+              </div>
+            </div>
+          )}
+
           {topExpositores.length === 0 ? (
             <p className="text-sm text-stone-400">Aún no hay suficientes datos en este período.</p>
           ) : (
@@ -193,7 +227,7 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
                       {i + 1}
                     </span>
                     <div>
-                      <p className="text-sm font-medium text-stone-700">{e.expositor}</p>
+                      <p className="text-sm font-medium text-stone-700">{conTitulo(e.expositor)}</p>
                       <p className="text-xs text-stone-400">
                         {e.reuniones} reuniones · {formatNumero(e.total)} en total
                       </p>

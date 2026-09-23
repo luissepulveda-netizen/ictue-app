@@ -1,5 +1,6 @@
 import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns'
 import type { FilaAsistencia } from '../types'
+import { NOMBRES_DIA_SEMANA } from './format'
 
 export interface AreaCantidad {
   areaId: string
@@ -426,6 +427,76 @@ function comparativoMensualVsAnioAnterior(reuniones: ReunionAgregada[], fechaRef
   }
 }
 
+export interface ComparativoAnual {
+  anioActual: number
+  anioAnterior: number
+  totalActual: number
+  totalAnterior: number | null
+  variacion: number | null
+}
+
+/** Acumulado del año calendario que contiene `fechaReferencia` (desde el 1 de enero,
+ * todas las áreas) contra el mismo tramo (mismo día y mes) del año anterior. */
+function comparativoAnualVsAnioAnterior(reuniones: ReunionAgregada[], fechaReferencia: string): ComparativoAnual {
+  const anio = Number(fechaReferencia.slice(0, 4))
+  const mesRef = Number(fechaReferencia.slice(5, 7))
+  const diaRef = Number(fechaReferencia.slice(8, 10))
+  const dentroDelRango = (r: ReunionAgregada) => {
+    if (r.mes < mesRef) return true
+    if (r.mes > mesRef) return false
+    return Number(r.fecha.slice(8, 10)) <= diaRef
+  }
+  let totalActual = 0
+  let totalAnterior = 0
+  let huboAnterior = false
+  for (const r of reuniones) {
+    if (!dentroDelRango(r)) continue
+    const cant = valorReunion(r, null)
+    if (cant === null) continue
+    if (r.anio === anio) totalActual += cant
+    else if (r.anio === anio - 1) {
+      totalAnterior += cant
+      huboAnterior = true
+    }
+  }
+  return {
+    anioActual: anio,
+    anioAnterior: anio - 1,
+    totalActual,
+    totalAnterior: huboAnterior ? totalAnterior : null,
+    variacion: huboAnterior ? variacionPct(totalActual, totalAnterior) : null,
+  }
+}
+
+export interface ComparativoSlot {
+  promedio: number
+  reunionesUsadas: number
+  variacion: number | null
+}
+
+/** Promedio de este mismo horario+día de semana en los últimos 365 días (sin contar la
+ * reunión actual), y cómo se compara el total actual contra ese promedio. */
+function comparativoSlotUltimoAnio(
+  reuniones: ReunionAgregada[],
+  fecha: string,
+  hora: string,
+  diaSemanaNum: number,
+  totalActual: number,
+): ComparativoSlot | null {
+  const instantes = construirInstantes(reuniones)
+  const fechaRef = parseISO(fecha)
+  const valores: number[] = []
+  for (const inst of instantes.values()) {
+    if (inst.hora !== hora || inst.diaSemanaNum !== diaSemanaNum || inst.fecha === fecha) continue
+    const dias = differenceInCalendarDays(fechaRef, parseISO(inst.fecha))
+    if (dias < 0 || dias > 365) continue
+    valores.push(inst.total)
+  }
+  if (valores.length === 0) return null
+  const promedio = Math.round(valores.reduce((a, b) => a + b, 0) / valores.length)
+  return { promedio, reunionesUsadas: valores.length, variacion: variacionPct(totalActual, promedio) }
+}
+
 export interface ResumenInstante {
   fecha: string
   hora: string
@@ -437,6 +508,8 @@ export interface ResumenInstante {
   semanaPasada: { total: number; fecha: string } | null
   variacionSemanaPasada: number | null
   comparativoMensual: ComparativoMensual
+  comparativoAnual: ComparativoAnual
+  comparativoSlot: ComparativoSlot | null
 }
 
 /** Resumen de UN horario específico (p.ej. "domingo 30-08 11:00"): total sumando todas
@@ -470,6 +543,8 @@ export function resumenDeInstante(reuniones: ReunionAgregada[], fecha: string, h
     semanaPasada: semanaPasada ? { total: semanaPasada.total, fecha: semanaPasada.fecha } : null,
     variacionSemanaPasada: semanaPasada ? variacionPct(actual.total, semanaPasada.total) : null,
     comparativoMensual: comparativoMensualVsAnioAnterior(reuniones, fecha),
+    comparativoAnual: comparativoAnualVsAnioAnterior(reuniones, fecha),
+    comparativoSlot: comparativoSlotUltimoAnio(reuniones, fecha, hora, actual.diaSemanaNum, actual.total),
   }
 }
 
@@ -481,7 +556,7 @@ export interface FilaExpositor {
   ultimaFecha: string
 }
 
-/** Ranking de expositores en el área principal (Culto), para apoyar decisiones de agenda.
+/** Ranking de expositores en el área principal (Reunión), para apoyar decisiones de agenda.
  * `hastaFecha` + `ventanaDias` acotan el cálculo a una ventana móvil (por defecto, el
  * último año terminando en `hastaFecha`); sin `hastaFecha` se usa todo el histórico.
  * `reunionesMinimas` exige ese número de reuniones o más (inclusive) para aparecer. */
@@ -517,4 +592,46 @@ export function rankingExpositores(
     }))
     .filter((f) => f.reuniones >= reunionesMinimas)
     .sort((a, b) => b.promedio - a.promedio)
+}
+
+export interface SerieSlot {
+  etiqueta: string // "Domingo 11:00", "Martes 19:30", etc.
+  diaSemanaNum: number
+  hora: string
+  puntos: PuntoSerie[]
+}
+
+/** Igual que `serieSemanalTotal`, pero separado por cada horario recurrente (p.ej.
+ * martes 19:30, jueves 19:30, domingo 11:00, domingo 18:30) en vez de un solo total
+ * semanal — así se ve la tendencia real de cada reunión sin que una crezca "a costillas"
+ * de otra en la suma. `minimoOcurrencias` descarta horarios de eventos puntuales
+ * (conferencias, vigilias) que no son parte del calendario regular. */
+export function seriesPorSlot(reuniones: ReunionAgregada[], areaId: string, ocurrencias = 12, minimoOcurrencias = 8): SerieSlot[] {
+  const porSlot = new Map<string, ReunionAgregada[]>()
+  for (const r of reuniones) {
+    const cant = r.areas.get(areaId)?.cantidad
+    if (cant === null || cant === undefined) continue
+    const clave = `${r.diaSemanaNum}|${r.hora}`
+    const lista = porSlot.get(clave)
+    if (lista) lista.push(r)
+    else porSlot.set(clave, [r])
+  }
+  const out: SerieSlot[] = []
+  for (const [clave, lista] of porSlot) {
+    if (lista.length < minimoOcurrencias) continue
+    const [diaStr, hora] = clave.split('|')
+    const diaSemanaNum = Number(diaStr)
+    const ultimas = lista.slice(-ocurrencias)
+    out.push({
+      etiqueta: `${NOMBRES_DIA_SEMANA[diaSemanaNum - 1]} ${hora.slice(0, 5)}`,
+      diaSemanaNum,
+      hora,
+      puntos: ultimas.map((r) => ({
+        etiqueta: r.fecha.slice(5),
+        fechaOrden: r.fecha + 'T' + r.hora,
+        total: r.areas.get(areaId)!.cantidad as number,
+      })),
+    })
+  }
+  return out.sort((a, b) => (a.diaSemanaNum === b.diaSemanaNum ? (a.hora < b.hora ? -1 : 1) : a.diaSemanaNum - b.diaSemanaNum))
 }
