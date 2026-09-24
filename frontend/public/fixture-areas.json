@@ -1,10 +1,10 @@
 [
   {
-    "nombre": "Reunión",
+    "nombre": "REUNION",
     "color": "#4f46e5",
     "orden": 1,
     "es_principal": true,
-    "id": "Reunión",
+    "id": "REUNION",
     "activo": true
   },
   {

@@ -30,7 +30,7 @@ OUT = BASE / "data" / "seed.json"
 
 # Normalización de nombres de área (ver ARQUITECTURA / auditoría de datos)
 AREA_MAP = {
-    "Culto": "Reunión",  # renombrada en el catálogo (área principal) — ver LOOK_AND_FEEL/pedido del usuario
+    "Culto": "REUNION",  # renombrada en el catálogo (área principal) — ver LOOK_AND_FEEL/pedido del usuario
     "UNT Kids": "UNT Kids",
     "Kids": "UNT Kids",
     "UNT Teens": "UNT Teens",
@@ -180,10 +180,10 @@ def main():
 
         # El expositor/observaciones de la reunión se toman de la fila "Culto"
         # cuando existe; si no, del primer valor no vacío que aparezca.
-        if area == "Culto" or r["expositor"] is None:
+        if area == "REUNION" or r["expositor"] is None:
             if expositor:
                 r["expositor"] = str(expositor).strip()
-        if area == "Culto" or r["observaciones"] is None:
+        if area == "REUNION" or r["observaciones"] is None:
             if obs and str(obs).strip() and str(obs).strip() != area:
                 r["observaciones"] = str(obs).strip()
 

@@ -19,8 +19,8 @@ import {
   comparativoMesTodosLosAnios,
   idAreaPrincipal,
   rankingExpositores,
-  seriesPorSlot,
-  serieSemanalTotal,
+  seriesPorSlotTodosLosAnios,
+  serieSemanalTodosLosAnios,
   totalesPorAnioHastaFecha,
 } from '../lib/aggregate'
 import { formatFechaCorta, formatNumero } from '../lib/format'
@@ -30,7 +30,7 @@ type Vista = 'semanal' | 'pordia' | 'mensual' | 'acumulado' | 'anual' | 'exposit
 
 const VISTAS: { id: Vista; label: string }[] = [
   { id: 'semanal', label: 'Tendencia semanal' },
-  { id: 'pordia', label: 'Por día de reunión' },
+  { id: 'pordia', label: 'Por día de REUNION' },
   { id: 'mensual', label: 'Comparativo mensual' },
   { id: 'acumulado', label: 'Acumulado del año' },
   { id: 'anual', label: 'Comparativo por año' },
@@ -127,18 +127,38 @@ export default function Explorar() {
 }
 
 function VistaSemanal({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
-  const data = serieSemanalTotal(reuniones, areaId, 20)
+  const data = serieSemanalTodosLosAnios(reuniones, areaId)
+  const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b).map(String)
+  const anioMasReciente = anios[anios.length - 1]
   return (
     <div>
-      <h2 className="mb-4 text-base font-semibold text-stone-800">Tendencia semanal (últimas 20 semanas con datos)</h2>
+      <h2 className="mb-1 text-base font-semibold text-stone-800">Tendencia semanal — todos los años</h2>
+      <p className="mb-4 text-xs text-stone-400">Suma de asistentes por semana del calendario (semana 1 a 52), una curva por año, para comparar el mismo período.</p>
       <div className="h-80 w-full">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-            <XAxis dataKey="etiqueta" tick={{ fontSize: 11 }} stroke="#94a3b8" />
+            <XAxis dataKey="etiqueta" tick={{ fontSize: 11 }} stroke="#94a3b8" interval={3} />
             <YAxis tick={{ fontSize: 11 }} stroke="#94a3b8" />
             <Tooltip formatter={(v) => formatNumero(Number(v))} />
-            <Line type="monotone" dataKey="total" stroke={COLOR_ACTUAL} strokeWidth={2.5} dot={{ r: 3 }} name="Asistentes" />
+            <Legend />
+            {anios.map((anio, i) => {
+              const esActual = anio === anioMasReciente
+              const posDesdeElFinal = anios.length - 1 - i
+              return (
+                <Line
+                  key={anio}
+                  type="monotone"
+                  dataKey={anio}
+                  name={anio}
+                  stroke={esActual ? COLOR_ACTUAL : COLORES_ANTERIORES[(posDesdeElFinal - 1) % COLORES_ANTERIORES.length]}
+                  strokeWidth={esActual ? 2.5 : 1.75}
+                  strokeDasharray={esActual ? undefined : '5 4'}
+                  dot={esActual ? { r: 2.5 } : false}
+                  connectNulls
+                />
+              )
+            })}
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -262,12 +282,13 @@ function VistaExpositores({
   areaPrincipalId: string
   nombreAreaPrincipal: string
 }) {
-  const data = rankingExpositores(reuniones, areaPrincipalId)
+  const hastaFecha = reuniones.length > 0 ? reuniones[reuniones.length - 1].fecha : undefined
+  const data = rankingExpositores(reuniones, areaPrincipalId, { hastaFecha, ventanaDias: 730 })
   return (
     <div>
       <h2 className="mb-1 text-base font-semibold text-stone-800">Asistencia promedio por expositor</h2>
       <p className="mb-4 text-xs text-stone-400">
-        Solo considera el área principal ({nombreAreaPrincipal}). Útil para planificar próximas fechas.
+        Últimos 2 años · solo considera el área principal ({nombreAreaPrincipal}). Útil para planificar próximas fechas.
       </p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[420px] text-left text-sm">
@@ -298,11 +319,13 @@ function VistaExpositores({
 }
 
 function VistaPorDia({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
-  const slots = seriesPorSlot(reuniones, areaId, 12)
+  const slots = seriesPorSlotTodosLosAnios(reuniones, areaId, 8)
+  const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b).map(String)
+  const anioMasReciente = anios[anios.length - 1]
   return (
     <div>
-      <h2 className="mb-1 text-base font-semibold text-stone-800">Tendencia por día de reunión</h2>
-      <p className="mb-4 text-xs text-stone-400">Últimas 12 veces de cada horario, por separado (no se mezclan entre sí).</p>
+      <h2 className="mb-1 text-base font-semibold text-stone-800">Tendencia por día de REUNION</h2>
+      <p className="mb-4 text-xs text-stone-400">Cada horario por separado (no se mezclan entre sí), con una curva por año para comparar el mismo período.</p>
       <div className="grid gap-6 sm:grid-cols-2">
         {slots.map((slot) => (
           <div key={`${slot.diaSemanaNum}-${slot.hora}`} className="rounded-xl border border-stone-100 p-3">
@@ -311,10 +334,26 @@ function VistaPorDia({ reuniones, areaId }: { reuniones: ReturnType<typeof agrup
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={slot.puntos} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis dataKey="etiqueta" tick={{ fontSize: 10 }} stroke="#94a3b8" />
+                  <XAxis dataKey="etiqueta" tick={{ fontSize: 10 }} stroke="#94a3b8" interval={3} />
                   <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" width={40} />
                   <Tooltip formatter={(v) => formatNumero(Number(v))} />
-                  <Line type="monotone" dataKey="total" stroke={COLOR_ACTUAL} strokeWidth={2} dot={{ r: 2.5 }} name="Asistentes" />
+                  {anios.map((anio, i) => {
+                    const esActual = anio === anioMasReciente
+                    const posDesdeElFinal = anios.length - 1 - i
+                    return (
+                      <Line
+                        key={anio}
+                        type="monotone"
+                        dataKey={anio}
+                        name={anio}
+                        stroke={esActual ? COLOR_ACTUAL : COLORES_ANTERIORES[(posDesdeElFinal - 1) % COLORES_ANTERIORES.length]}
+                        strokeWidth={esActual ? 2 : 1.5}
+                        strokeDasharray={esActual ? undefined : '5 4'}
+                        dot={esActual ? { r: 2 } : false}
+                        connectNulls
+                      />
+                    )
+                  })}
                 </LineChart>
               </ResponsiveContainer>
             </div>

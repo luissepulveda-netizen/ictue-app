@@ -72,14 +72,14 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
         <div className="p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-medium uppercase tracking-wide text-red-100">Resumen de la reunión</p>
+              <p className="text-sm font-medium uppercase tracking-wide text-red-100">Resumen de la REUNION</p>
               <h1 className="mt-1 text-lg font-semibold sm:text-xl">
                 {capitalizar(formatFechaLarga(resumen.fecha))} · {formatHora(resumen.hora)} h
               </h1>
             </div>
             <div>
               <label className="mb-1 block text-xs font-medium uppercase tracking-wide text-red-100">
-                Ver otra reunión
+                Ver otra REUNION
               </label>
               <select
                 value={claveActiva}
@@ -107,9 +107,12 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
             </div>
           </div>
           <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-red-100/80">
-            <strong className="font-semibold">vs. semana pasada</strong>: la misma reunión (mismo día y horario) de 7
-            días atrás. <strong className="font-semibold">vs. mes {resumen.comparativoMensual.anioAnterior}</strong>:
-            lo acumulado este mes hasta hoy, contra la misma cantidad de reuniones del mismo mes del año pasado.
+            👆 Las dos comparaciones de arriba: <strong className="font-semibold">vs. semana pasada</strong> compara
+            este mismo horario (mismo día y hora) contra el de exactamente 7 días atrás.{' '}
+            <strong className="font-semibold">vs. mes {resumen.comparativoMensual.anioAnterior}</strong> compara lo
+            acumulado de este mes (todas las áreas, desde el día 1 hasta hoy) contra lo que llevaba el mismo mes de{' '}
+            {resumen.comparativoMensual.anioAnterior}, usando la misma cantidad de reuniones en ambos años para que
+            la comparación sea justa aunque el mes esté a medio terminar.
           </p>
 
           {resumen.totalDelDia !== resumen.total && (
@@ -122,15 +125,43 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
           <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl bg-white/15 p-4 backdrop-blur">
               <p className="text-xs font-medium uppercase tracking-wide text-red-100">📅 Acumulado {resumen.comparativoAnual.anioActual}</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">{formatNumero(resumen.comparativoAnual.totalActual)}</p>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                <p className="text-2xl font-bold tabular-nums">{formatNumero(resumen.comparativoAnual.totalActual)}</p>
+                {resumen.comparativoAnual.totalAnterior !== null && (
+                  <p className="text-xs text-red-100/80 tabular-nums">
+                    {resumen.comparativoAnual.anioAnterior}: {formatNumero(resumen.comparativoAnual.totalAnterior)}
+                  </p>
+                )}
+              </div>
               <DeltaBadge valor={resumen.comparativoAnual.variacion} etiqueta={`vs. ${resumen.comparativoAnual.anioAnterior} a la fecha`} />
             </div>
             <div className="rounded-xl bg-white/15 p-4 backdrop-blur">
               <p className="text-xs font-medium uppercase tracking-wide text-red-100">🗓️ Acumulado del mes</p>
-              <p className="mt-1 text-2xl font-bold tabular-nums">{formatNumero(resumen.comparativoMensual.totalActual)}</p>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
+                <p className="text-2xl font-bold tabular-nums">{formatNumero(resumen.comparativoMensual.totalActual)}</p>
+                {resumen.comparativoMensual.totalAnterior !== null && (
+                  <p className="text-xs text-red-100/80 tabular-nums">
+                    {resumen.comparativoMensual.anioAnterior}: {formatNumero(resumen.comparativoMensual.totalAnterior)}
+                  </p>
+                )}
+              </div>
               <DeltaBadge valor={resumen.comparativoMensual.variacion} etiqueta={`vs. mes ${resumen.comparativoMensual.anioAnterior}`} />
             </div>
           </div>
+
+          {resumen.recordSlot?.esNuevoRecord && (
+            <div className="mt-5 flex items-center gap-3 rounded-xl border border-amber-300/50 bg-amber-400/25 p-4 backdrop-blur">
+              <span className="text-3xl">🏆</span>
+              <div>
+                <p className="text-sm font-bold text-amber-50">¡Nuevo récord histórico para este horario!</p>
+                <p className="text-xs leading-relaxed text-amber-100/90">
+                  Nunca antes habían asistido tantas personas a esta REUNION en este horario. Superó el récord
+                  anterior de {formatNumero(resumen.recordSlot.maximoHistorico)} del{' '}
+                  {formatFechaCorta(resumen.recordSlot.fechaRecord)}.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
         {resumen.porArea.length > 1 && (
@@ -214,6 +245,13 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
                 <DeltaBadge valor={resumen.comparativoSlot.variacion} etiqueta="vs. promedio del horario" />
               </div>
             </div>
+          )}
+
+          {resumen.recordSlot && !resumen.recordSlot.esNuevoRecord && (
+            <p className="mb-4 text-xs text-stone-400">
+              🏆 Récord histórico de este horario: {formatNumero(resumen.recordSlot.maximoHistorico)}, el{' '}
+              {formatFechaCorta(resumen.recordSlot.fechaRecord)}.
+            </p>
           )}
 
           {topExpositores.length === 0 ? (

@@ -73,33 +73,31 @@ function variacionPct(actual: number, base: number): number | null {
   return ((actual - base) / base) * 100
 }
 
-export interface PuntoSerie {
-  etiqueta: string
-  fechaOrden: string
-  total: number
-}
+export type PuntoSemanalMultiAnio = { semana: number; etiqueta: string } & Record<string, number | string | null>
 
-/** Suma semanal (todas las reuniones de esa área dentro de la semana ISO), últimas N semanas con datos. */
-export function serieSemanalTotal(reuniones: ReunionAgregada[], areaId: string, semanas = 16): PuntoSerie[] {
-  const totales = new Map<string, { total: number; anio: number; semana: number; fechaMin: string }>()
+/** Serie semanal (semana ISO 1-52/53) con una columna por cada año presente en los datos —
+ * para comparar el mismo período del calendario a través de los años, igual que
+ * `serieMensualTodosLosAnios` pero a nivel de semana. */
+export function serieSemanalTodosLosAnios(reuniones: ReunionAgregada[], areaId: string): PuntoSemanalMultiAnio[] {
+  const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b)
+  const totales = new Map<string, number>()
+  let semanaMax = 0
   for (const r of reuniones) {
     const cant = r.areas.get(areaId)?.cantidad
     if (cant === null || cant === undefined) continue
-    const clave = `${r.anio}-W${r.semanaIso}`
-    const cur = totales.get(clave)
-    if (cur) {
-      cur.total += cant
-      if (r.fecha < cur.fechaMin) cur.fechaMin = r.fecha
-    } else {
-      totales.set(clave, { total: cant, anio: r.anio, semana: r.semanaIso, fechaMin: r.fecha })
-    }
+    const clave = `${r.anio}-${r.semanaIso}`
+    totales.set(clave, (totales.get(clave) ?? 0) + cant)
+    if (r.semanaIso > semanaMax) semanaMax = r.semanaIso
   }
-  const ordenado = [...totales.entries()].sort((a, b) => (a[1].anio - b[1].anio) || (a[1].semana - b[1].semana))
-  return ordenado.slice(-semanas).map(([, v]) => ({
-    etiqueta: `Sem ${v.semana}`,
-    fechaOrden: v.fechaMin,
-    total: v.total,
-  }))
+  const out: PuntoSemanalMultiAnio[] = []
+  for (let s = 1; s <= semanaMax; s++) {
+    const fila: PuntoSemanalMultiAnio = { semana: s, etiqueta: `Sem ${s}` }
+    for (const anio of anios) {
+      fila[String(anio)] = totales.get(`${anio}-${s}`) ?? null
+    }
+    out.push(fila)
+  }
+  return out
 }
 
 /** Cantidad de una reunión para un área específica, o la suma de todas las áreas si `areaId` es null. */
@@ -497,6 +495,35 @@ function comparativoSlotUltimoAnio(
   return { promedio, reunionesUsadas: valores.length, variacion: variacionPct(totalActual, promedio) }
 }
 
+export interface RecordSlot {
+  maximoHistorico: number
+  fechaRecord: string
+  esNuevoRecord: boolean
+}
+
+/** Máximo histórico de asistencia para este mismo horario (mismo día de semana + hora,
+ * cualquier año), comparado contra el total actual — para detectar y celebrar un récord. */
+function recordSlotHistorico(
+  reuniones: ReunionAgregada[],
+  fecha: string,
+  hora: string,
+  diaSemanaNum: number,
+  totalActual: number,
+): RecordSlot | null {
+  const instantes = construirInstantes(reuniones)
+  let maximo = -1
+  let fechaRecord = ''
+  for (const inst of instantes.values()) {
+    if (inst.hora !== hora || inst.diaSemanaNum !== diaSemanaNum || inst.fecha === fecha) continue
+    if (inst.total > maximo) {
+      maximo = inst.total
+      fechaRecord = inst.fecha
+    }
+  }
+  if (maximo < 0) return null
+  return { maximoHistorico: maximo, fechaRecord, esNuevoRecord: totalActual > maximo }
+}
+
 export interface ResumenInstante {
   fecha: string
   hora: string
@@ -510,6 +537,7 @@ export interface ResumenInstante {
   comparativoMensual: ComparativoMensual
   comparativoAnual: ComparativoAnual
   comparativoSlot: ComparativoSlot | null
+  recordSlot: RecordSlot | null
 }
 
 /** Resumen de UN horario específico (p.ej. "domingo 30-08 11:00"): total sumando todas
@@ -545,6 +573,7 @@ export function resumenDeInstante(reuniones: ReunionAgregada[], fecha: string, h
     comparativoMensual: comparativoMensualVsAnioAnterior(reuniones, fecha),
     comparativoAnual: comparativoAnualVsAnioAnterior(reuniones, fecha),
     comparativoSlot: comparativoSlotUltimoAnio(reuniones, fecha, hora, actual.diaSemanaNum, actual.total),
+    recordSlot: recordSlotHistorico(reuniones, fecha, hora, actual.diaSemanaNum, actual.total),
   }
 }
 
@@ -594,44 +623,81 @@ export function rankingExpositores(
     .sort((a, b) => b.promedio - a.promedio)
 }
 
-export interface SerieSlot {
+export interface SerieSlotMultiAnio {
   etiqueta: string // "Domingo 11:00", "Martes 19:30", etc.
   diaSemanaNum: number
   hora: string
-  puntos: PuntoSerie[]
+  puntos: PuntoSemanalMultiAnio[]
 }
 
-/** Igual que `serieSemanalTotal`, pero separado por cada horario recurrente (p.ej.
- * martes 19:30, jueves 19:30, domingo 11:00, domingo 18:30) en vez de un solo total
- * semanal — así se ve la tendencia real de cada reunión sin que una crezca "a costillas"
- * de otra en la suma. `minimoOcurrencias` descarta horarios de eventos puntuales
- * (conferencias, vigilias) que no son parte del calendario regular. */
-export function seriesPorSlot(reuniones: ReunionAgregada[], areaId: string, ocurrencias = 12, minimoOcurrencias = 8): SerieSlot[] {
-  const porSlot = new Map<string, ReunionAgregada[]>()
+/** La hora que más se repite dentro de un grupo de reuniones (para usarla como etiqueta
+ * representativa cuando se funden varias horas en una sola curva). */
+function horaMasFrecuente(reuniones: ReunionAgregada[]): string {
+  const cuenta = new Map<string, number>()
+  for (const r of reuniones) cuenta.set(r.hora, (cuenta.get(r.hora) ?? 0) + 1)
+  let mejorHora = reuniones[0]?.hora ?? '00:00:00'
+  let mejorN = -1
+  for (const [hora, n] of cuenta) {
+    if (n > mejorN) {
+      mejorN = n
+      mejorHora = hora
+    }
+  }
+  return mejorHora
+}
+
+type GrupoDia = 'martes' | 'jueves' | 'domingoManana' | 'domingoTarde'
+
+/** Clasifica una reunión en uno de los 4 grupos recurrentes de la semana (martes, jueves,
+ * domingo mañana, domingo tarde), o `null` si no es un horario regular de esos 3 días
+ * (lunes, miércoles, viernes, sábado quedan fuera: son eventos puntuales, no calendario
+ * regular). Las reuniones de domingo antes de las 13:00 (09:00, 11:00, 11:30 según el año)
+ * se funden todas en "domingo mañana". */
+function grupoDia(r: ReunionAgregada): GrupoDia | null {
+  if (r.diaSemanaNum === 2) return 'martes'
+  if (r.diaSemanaNum === 4) return 'jueves'
+  if (r.diaSemanaNum === 7) return r.hora < '13:00:00' ? 'domingoManana' : 'domingoTarde'
+  return null
+}
+
+/** Igual que `serieSemanalTodosLosAnios`, pero separada en las 4 reuniones recurrentes de
+ * la semana (martes, jueves, domingo mañana y domingo tarde) para comparar cada una con
+ * su propia curva por año. Se excluyen lunes, miércoles, viernes y sábado (eventos
+ * puntuales: conferencias, vigilias, etc., no forman parte del calendario regular). Las
+ * reuniones de domingo por la mañana (09:00, 11:00 y/o 11:30 según el año) se suman entre
+ * sí y se muestran como una sola curva "Domingo 11:00". `minimoOcurrencias` descarta
+ * grupos con muy pocos datos históricos. */
+export function seriesPorSlotTodosLosAnios(reuniones: ReunionAgregada[], areaId: string, minimoOcurrencias = 8): SerieSlotMultiAnio[] {
+  const grupos = new Map<GrupoDia, ReunionAgregada[]>()
   for (const r of reuniones) {
     const cant = r.areas.get(areaId)?.cantidad
     if (cant === null || cant === undefined) continue
-    const clave = `${r.diaSemanaNum}|${r.hora}`
-    const lista = porSlot.get(clave)
+    const grupo = grupoDia(r)
+    if (!grupo) continue
+    const lista = grupos.get(grupo)
     if (lista) lista.push(r)
-    else porSlot.set(clave, [r])
+    else grupos.set(grupo, [r])
   }
-  const out: SerieSlot[] = []
-  for (const [clave, lista] of porSlot) {
-    if (lista.length < minimoOcurrencias) continue
-    const [diaStr, hora] = clave.split('|')
-    const diaSemanaNum = Number(diaStr)
-    const ultimas = lista.slice(-ocurrencias)
+
+  const ORDEN: { clave: GrupoDia; diaSemanaNum: number }[] = [
+    { clave: 'martes', diaSemanaNum: 2 },
+    { clave: 'jueves', diaSemanaNum: 4 },
+    { clave: 'domingoManana', diaSemanaNum: 7 },
+    { clave: 'domingoTarde', diaSemanaNum: 7 },
+  ]
+
+  const out: SerieSlotMultiAnio[] = []
+  for (const { clave, diaSemanaNum } of ORDEN) {
+    const lista = grupos.get(clave)
+    if (!lista || lista.length < minimoOcurrencias) continue
+    const dia = NOMBRES_DIA_SEMANA[diaSemanaNum - 1]
+    const hora = clave === 'domingoManana' ? '11:00:00' : horaMasFrecuente(lista)
     out.push({
-      etiqueta: `${NOMBRES_DIA_SEMANA[diaSemanaNum - 1]} ${hora.slice(0, 5)}`,
+      etiqueta: `${dia} ${hora.slice(0, 5)}`,
       diaSemanaNum,
       hora,
-      puntos: ultimas.map((r) => ({
-        etiqueta: r.fecha.slice(5),
-        fechaOrden: r.fecha + 'T' + r.hora,
-        total: r.areas.get(areaId)!.cantidad as number,
-      })),
+      puntos: serieSemanalTodosLosAnios(lista, areaId),
     })
   }
-  return out.sort((a, b) => (a.diaSemanaNum === b.diaSemanaNum ? (a.hora < b.hora ? -1 : 1) : a.diaSemanaNum - b.diaSemanaNum))
+  return out
 }
