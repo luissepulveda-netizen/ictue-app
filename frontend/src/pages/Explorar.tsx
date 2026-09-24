@@ -6,6 +6,7 @@ import {
   Legend,
   Line,
   LineChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -75,6 +76,13 @@ function TickSemana({
   )
 }
 
+/** Promedio de una columna (año) de filas semanales, ignorando semanas sin dato. */
+function promedioColumna(filas: Record<string, unknown>[], anio: string): number | null {
+  const valores = filas.map((f) => f[anio]).filter((v): v is number => typeof v === 'number')
+  if (valores.length === 0) return null
+  return valores.reduce((a, b) => a + b, 0) / valores.length
+}
+
 export default function Explorar() {
   const { filas, areas, loading, error } = useData()
   const reuniones = useMemo(() => agruparReuniones(filas), [filas])
@@ -82,11 +90,11 @@ export default function Explorar() {
   const areasActivas = useMemo(() => areas.filter((a) => a.activo), [areas])
   const nombreAreaPrincipal = areas.find((a) => a.id === areaPrincipalId)?.nombre ?? 'principal'
 
-  const [areaId, setAreaId] = useState<string>('')
+  const [areaId, setAreaId] = useState<string>(TODAS)
   const [vista, setVista] = useState<Vista>('semanal')
   const [mes, setMes] = useState<number>(new Date().getMonth() + 1)
 
-  const areaSeleccionada = areaId || areaPrincipalId || ''
+  const areaSeleccionada = areaId
   const areaParaFunciones = areaSeleccionada === TODAS ? null : areaSeleccionada
 
   if (loading) return <Cargando />
@@ -166,6 +174,7 @@ function VistaSemanal({ reuniones, areaId }: { reuniones: ReturnType<typeof agru
   const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b).map(String)
   const anioMasReciente = anios[anios.length - 1]
   const mesesPorEtiqueta = useMemo(() => new Map(data.map((d) => [d.etiqueta, d.mes])), [data])
+  const promedioAnioActual = promedioColumna(data, anioMasReciente)
   return (
     <div>
       <h2 className="mb-1 text-base font-semibold text-stone-800">Tendencia semanal — todos los años</h2>
@@ -201,6 +210,21 @@ function VistaSemanal({ reuniones, areaId }: { reuniones: ReturnType<typeof agru
                 />
               )
             })}
+            {promedioAnioActual !== null && (
+              <ReferenceLine
+                y={promedioAnioActual}
+                stroke={COLOR_ACTUAL}
+                strokeWidth={1.5}
+                strokeDasharray="6 3"
+                ifOverflow="extendDomain"
+                label={{
+                  value: `Prom. ${anioMasReciente}: ${formatNumero(Math.round(promedioAnioActual))}`,
+                  position: 'insideBottomRight',
+                  fontSize: 11,
+                  fill: COLOR_ACTUAL,
+                }}
+              />
+            )}
           </LineChart>
         </ResponsiveContainer>
       </div>
@@ -371,6 +395,7 @@ function VistaPorDia({ reuniones, areaId }: { reuniones: ReturnType<typeof agrup
       <div className="grid gap-6 sm:grid-cols-2">
         {slots.map((slot) => {
           const mesesPorEtiqueta = new Map(slot.puntos.map((p) => [p.etiqueta, p.mes]))
+          const promedioAnioActual = promedioColumna(slot.puntos, anioMasReciente)
           return (
           <div key={`${slot.diaSemanaNum}-${slot.hora}`} className="rounded-xl border border-stone-100 p-3">
             <h3 className="mb-2 text-sm font-semibold text-stone-700">{slot.etiqueta}</h3>
@@ -404,6 +429,21 @@ function VistaPorDia({ reuniones, areaId }: { reuniones: ReturnType<typeof agrup
                       />
                     )
                   })}
+                  {promedioAnioActual !== null && (
+                    <ReferenceLine
+                      y={promedioAnioActual}
+                      stroke={COLOR_ACTUAL}
+                      strokeWidth={1.25}
+                      strokeDasharray="5 3"
+                      ifOverflow="extendDomain"
+                      label={{
+                        value: `Prom.: ${formatNumero(Math.round(promedioAnioActual))}`,
+                        position: 'insideBottomRight',
+                        fontSize: 9,
+                        fill: COLOR_ACTUAL,
+                      }}
+                    />
+                  )}
                 </LineChart>
               </ResponsiveContainer>
             </div>
