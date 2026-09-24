@@ -42,6 +42,39 @@ const NOMBRES_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Jul
 const COLOR_ACTUAL = '#dc2626'
 const COLORES_ANTERIORES = ['#78716c', '#a8a29e', '#d6d3d1']
 
+/** Valor especial del selector de área para "todas las áreas sumadas" (no es un id real). */
+const TODAS = '__todas__'
+
+/** Tick de eje X para gráficos semanales: la etiqueta de la semana, y debajo el mes al
+ * que corresponde (para que el lector no tenga que contar semanas para ubicarse). */
+function TickSemana({
+  x = 0,
+  y = 0,
+  payload,
+  mesesPorEtiqueta,
+  chico = false,
+}: {
+  x?: number
+  y?: number
+  payload?: { value: string }
+  mesesPorEtiqueta: Map<string, string>
+  chico?: boolean
+}) {
+  const mes = payload ? mesesPorEtiqueta.get(payload.value) : undefined
+  return (
+    <g transform={`translate(${x},${y})`}>
+      <text x={0} y={0} dy={chico ? 10 : 11} textAnchor="middle" fontSize={chico ? 10 : 11} fill="#94a3b8">
+        {payload?.value}
+      </text>
+      {mes && (
+        <text x={0} y={0} dy={chico ? 21 : 23} textAnchor="middle" fontSize={chico ? 8 : 9} fill="#cbd5e1">
+          {mes}
+        </text>
+      )}
+    </g>
+  )
+}
+
 export default function Explorar() {
   const { filas, areas, loading, error } = useData()
   const reuniones = useMemo(() => agruparReuniones(filas), [filas])
@@ -54,6 +87,7 @@ export default function Explorar() {
   const [mes, setMes] = useState<number>(new Date().getMonth() + 1)
 
   const areaSeleccionada = areaId || areaPrincipalId || ''
+  const areaParaFunciones = areaSeleccionada === TODAS ? null : areaSeleccionada
 
   if (loading) return <Cargando />
   if (error) return <ErrorCarga mensaje={error} />
@@ -72,6 +106,7 @@ export default function Explorar() {
               onChange={(e) => setAreaId(e.target.value)}
               className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm"
             >
+              <option value={TODAS}>Todas</option>
               {areasActivas.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.nombre}
@@ -113,11 +148,11 @@ export default function Explorar() {
       </section>
 
       <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-        {vista === 'semanal' && <VistaSemanal reuniones={reuniones} areaId={areaSeleccionada} />}
-        {vista === 'pordia' && <VistaPorDia reuniones={reuniones} areaId={areaSeleccionada} />}
-        {vista === 'mensual' && <VistaMensual reuniones={reuniones} areaId={areaSeleccionada} mes={mes} />}
-        {vista === 'acumulado' && <VistaAcumulado reuniones={reuniones} areaId={areaSeleccionada} />}
-        {vista === 'anual' && <VistaAnual reuniones={reuniones} areaId={areaSeleccionada} />}
+        {vista === 'semanal' && <VistaSemanal reuniones={reuniones} areaId={areaParaFunciones} />}
+        {vista === 'pordia' && <VistaPorDia reuniones={reuniones} areaId={areaParaFunciones} />}
+        {vista === 'mensual' && <VistaMensual reuniones={reuniones} areaId={areaParaFunciones} mes={mes} />}
+        {vista === 'acumulado' && <VistaAcumulado reuniones={reuniones} areaId={areaParaFunciones} />}
+        {vista === 'anual' && <VistaAnual reuniones={reuniones} areaId={areaParaFunciones} />}
         {vista === 'expositores' && (
           <VistaExpositores reuniones={reuniones} areaPrincipalId={areaPrincipalId} nombreAreaPrincipal={nombreAreaPrincipal} />
         )}
@@ -126,10 +161,11 @@ export default function Explorar() {
   )
 }
 
-function VistaSemanal({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
+function VistaSemanal({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string | null }) {
   const data = serieSemanalTodosLosAnios(reuniones, areaId)
   const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b).map(String)
   const anioMasReciente = anios[anios.length - 1]
+  const mesesPorEtiqueta = useMemo(() => new Map(data.map((d) => [d.etiqueta, d.mes])), [data])
   return (
     <div>
       <h2 className="mb-1 text-base font-semibold text-stone-800">Tendencia semanal — todos los años</h2>
@@ -138,7 +174,13 @@ function VistaSemanal({ reuniones, areaId }: { reuniones: ReturnType<typeof agru
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-            <XAxis dataKey="etiqueta" tick={{ fontSize: 11 }} stroke="#94a3b8" interval={3} />
+            <XAxis
+              dataKey="etiqueta"
+              tick={<TickSemana mesesPorEtiqueta={mesesPorEtiqueta} />}
+              height={40}
+              stroke="#94a3b8"
+              interval={3}
+            />
             <YAxis tick={{ fontSize: 11 }} stroke="#94a3b8" />
             <Tooltip formatter={(v) => formatNumero(Number(v))} />
             <Legend />
@@ -172,7 +214,7 @@ function VistaMensual({
   mes,
 }: {
   reuniones: ReturnType<typeof agruparReuniones>
-  areaId: string
+  areaId: string | null
   mes: number
 }) {
   const data = comparativoMesTodosLosAnios(reuniones, areaId, mes)
@@ -203,7 +245,7 @@ function VistaMensual({
   )
 }
 
-function VistaAcumulado({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
+function VistaAcumulado({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string | null }) {
   const data = acumuladoTodosLosAnios(reuniones, areaId)
   const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b).map(String)
   const anioMasReciente = anios[anios.length - 1]
@@ -241,7 +283,7 @@ function VistaAcumulado({ reuniones, areaId }: { reuniones: ReturnType<typeof ag
   )
 }
 
-function VistaAnual({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
+function VistaAnual({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string | null }) {
   const data = totalesPorAnioHastaFecha(reuniones, areaId)
   return (
     <div>
@@ -318,7 +360,7 @@ function VistaExpositores({
   )
 }
 
-function VistaPorDia({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string }) {
+function VistaPorDia({ reuniones, areaId }: { reuniones: ReturnType<typeof agruparReuniones>; areaId: string | null }) {
   const slots = seriesPorSlotTodosLosAnios(reuniones, areaId, 8)
   const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b).map(String)
   const anioMasReciente = anios[anios.length - 1]
@@ -327,14 +369,22 @@ function VistaPorDia({ reuniones, areaId }: { reuniones: ReturnType<typeof agrup
       <h2 className="mb-1 text-base font-semibold text-stone-800">Tendencia por día de REUNION</h2>
       <p className="mb-4 text-xs text-stone-400">Cada horario por separado (no se mezclan entre sí), con una curva por año para comparar el mismo período.</p>
       <div className="grid gap-6 sm:grid-cols-2">
-        {slots.map((slot) => (
+        {slots.map((slot) => {
+          const mesesPorEtiqueta = new Map(slot.puntos.map((p) => [p.etiqueta, p.mes]))
+          return (
           <div key={`${slot.diaSemanaNum}-${slot.hora}`} className="rounded-xl border border-stone-100 p-3">
             <h3 className="mb-2 text-sm font-semibold text-stone-700">{slot.etiqueta}</h3>
             <div className="h-48 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={slot.puntos} margin={{ top: 5, right: 10, left: 0, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                  <XAxis dataKey="etiqueta" tick={{ fontSize: 10 }} stroke="#94a3b8" interval={3} />
+                  <XAxis
+                    dataKey="etiqueta"
+                    tick={<TickSemana mesesPorEtiqueta={mesesPorEtiqueta} chico />}
+                    height={34}
+                    stroke="#94a3b8"
+                    interval={3}
+                  />
                   <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" width={40} />
                   <Tooltip formatter={(v) => formatNumero(Number(v))} />
                   {anios.map((anio, i) => {
@@ -358,7 +408,8 @@ function VistaPorDia({ reuniones, areaId }: { reuniones: ReturnType<typeof agrup
               </ResponsiveContainer>
             </div>
           </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )

@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, format, parseISO, subDays } from 'date-fns'
+import { addDays, differenceInCalendarDays, format, parseISO, setISOWeek, startOfISOWeek, subDays } from 'date-fns'
 import type { FilaAsistencia } from '../types'
 import { NOMBRES_DIA_SEMANA } from './format'
 
@@ -73,25 +73,33 @@ function variacionPct(actual: number, base: number): number | null {
   return ((actual - base) / base) * 100
 }
 
-export type PuntoSemanalMultiAnio = { semana: number; etiqueta: string } & Record<string, number | string | null>
+export type PuntoSemanalMultiAnio = { semana: number; etiqueta: string; mes: string } & Record<string, number | string | null>
+
+/** Mes (abreviado) al que corresponde una semana ISO, usando un año de referencia
+ * cualquiera — el número de semana determina el mes de forma prácticamente constante
+ * año a año (el jueves de la semana manda, por la convención ISO 8601). */
+function mesDeSemanaIso(semana: number): string {
+  const jueves = addDays(startOfISOWeek(setISOWeek(new Date(2024, 0, 4), semana)), 3)
+  return NOMBRES_MES_CORTO[jueves.getMonth()]
+}
 
 /** Serie semanal (semana ISO 1-52/53) con una columna por cada año presente en los datos —
  * para comparar el mismo período del calendario a través de los años, igual que
- * `serieMensualTodosLosAnios` pero a nivel de semana. */
-export function serieSemanalTodosLosAnios(reuniones: ReunionAgregada[], areaId: string): PuntoSemanalMultiAnio[] {
+ * `serieMensualTodosLosAnios` pero a nivel de semana. `areaId` null suma todas las áreas. */
+export function serieSemanalTodosLosAnios(reuniones: ReunionAgregada[], areaId: string | null): PuntoSemanalMultiAnio[] {
   const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b)
   const totales = new Map<string, number>()
   let semanaMax = 0
   for (const r of reuniones) {
-    const cant = r.areas.get(areaId)?.cantidad
-    if (cant === null || cant === undefined) continue
+    const cant = valorReunion(r, areaId)
+    if (cant === null) continue
     const clave = `${r.anio}-${r.semanaIso}`
     totales.set(clave, (totales.get(clave) ?? 0) + cant)
     if (r.semanaIso > semanaMax) semanaMax = r.semanaIso
   }
   const out: PuntoSemanalMultiAnio[] = []
   for (let s = 1; s <= semanaMax; s++) {
-    const fila: PuntoSemanalMultiAnio = { semana: s, etiqueta: `Sem ${s}` }
+    const fila: PuntoSemanalMultiAnio = { semana: s, etiqueta: `Sem ${s}`, mes: mesDeSemanaIso(s) }
     for (const anio of anios) {
       fila[String(anio)] = totales.get(`${anio}-${s}`) ?? null
     }
@@ -216,16 +224,24 @@ export interface TotalAnio {
   promedio: number
 }
 
-/** Total por año, pero cada año pasado se corta en la misma fecha (mes+día) que hoy —
- * para no comparar un año completo contra el año actual todavía a medias. */
-export function totalesPorAnioHastaFecha(reuniones: ReunionAgregada[], areaId: string): TotalAnio[] {
-  const hoyDate = new Date()
-  const mesHoy = hoyDate.getMonth() + 1
-  const diaHoy = hoyDate.getDate()
+/** Total por año, pero cada año pasado se corta en la misma fecha (mes+día) que
+ * `fechaReferencia` (o que hoy, si no se pasa) — para no comparar un año completo contra
+ * el año en curso todavía a medias. `areaId` null suma todas las áreas. */
+export function totalesPorAnioHastaFecha(reuniones: ReunionAgregada[], areaId: string | null, fechaReferencia?: string): TotalAnio[] {
+  let mesHoy: number
+  let diaHoy: number
+  if (fechaReferencia) {
+    mesHoy = Number(fechaReferencia.slice(5, 7))
+    diaHoy = Number(fechaReferencia.slice(8, 10))
+  } else {
+    const hoyDate = new Date()
+    mesHoy = hoyDate.getMonth() + 1
+    diaHoy = hoyDate.getDate()
+  }
   const mapa = new Map<number, { total: number; n: number }>()
   for (const r of reuniones) {
-    const cant = r.areas.get(areaId)?.cantidad
-    if (cant === null || cant === undefined) continue
+    const cant = valorReunion(r, areaId)
+    if (cant === null) continue
     const [, mesStr, diaStr] = r.fecha.split('-')
     const mesR = Number(mesStr)
     const diaR = Number(diaStr)
@@ -666,12 +682,12 @@ function grupoDia(r: ReunionAgregada): GrupoDia | null {
  * puntuales: conferencias, vigilias, etc., no forman parte del calendario regular). Las
  * reuniones de domingo por la mañana (09:00, 11:00 y/o 11:30 según el año) se suman entre
  * sí y se muestran como una sola curva "Domingo 11:00". `minimoOcurrencias` descarta
- * grupos con muy pocos datos históricos. */
-export function seriesPorSlotTodosLosAnios(reuniones: ReunionAgregada[], areaId: string, minimoOcurrencias = 8): SerieSlotMultiAnio[] {
+ * grupos con muy pocos datos históricos. `areaId` null suma todas las áreas. */
+export function seriesPorSlotTodosLosAnios(reuniones: ReunionAgregada[], areaId: string | null, minimoOcurrencias = 8): SerieSlotMultiAnio[] {
   const grupos = new Map<GrupoDia, ReunionAgregada[]>()
   for (const r of reuniones) {
-    const cant = r.areas.get(areaId)?.cantidad
-    if (cant === null || cant === undefined) continue
+    const cant = valorReunion(r, areaId)
+    if (cant === null) continue
     const grupo = grupoDia(r)
     if (!grupo) continue
     const lista = grupos.get(grupo)

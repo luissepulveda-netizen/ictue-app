@@ -6,13 +6,15 @@ import { Cargando, ErrorCarga } from '../components/EstadoCarga'
 import DeltaBadge from '../components/DeltaBadge'
 import {
   agruparReuniones,
+  comparativoMesTodosLosAnios,
   idAreaPrincipal,
   instantesConDato,
   rankingExpositores,
   resumenDeInstante,
   serieMensualTodosLosAnios,
+  totalesPorAnioHastaFecha,
 } from '../lib/aggregate'
-import { formatFechaCorta, formatFechaLarga, formatHora, formatNumero, capitalizar, NOMBRES_DIA_SEMANA } from '../lib/format'
+import { formatFechaCorta, formatFechaLarga, formatHora, formatNumero, capitalizar, NOMBRES_DIA_SEMANA, NOMBRES_MES } from '../lib/format'
 import { generarAnalisisInstante } from '../lib/insights'
 import { conTitulo } from '../lib/genero'
 
@@ -64,6 +66,9 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
     ventanaDias: 365,
     reunionesMinimas: 5,
   })
+
+  const historicoAnio = totalesPorAnioHastaFecha(reuniones, null, resumen.fecha)
+  const historicoMes = comparativoMesTodosLosAnios(reuniones, null, resumen.comparativoMensual.mes)
 
   return (
     <div className="space-y-6">
@@ -121,8 +126,8 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
             </p>
           )}
 
-          {/* Acumulados del año y del mes, en curso */}
-          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Acumulados del año y del mes, en curso, cada uno con su histórico por año al lado */}
+          <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <div className="rounded-xl bg-white/15 p-4 backdrop-blur">
               <p className="text-xs font-medium uppercase tracking-wide text-red-100">📅 Acumulado {resumen.comparativoAnual.anioActual}</p>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
@@ -135,6 +140,11 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
               </div>
               <DeltaBadge valor={resumen.comparativoAnual.variacion} etiqueta={`vs. ${resumen.comparativoAnual.anioAnterior} a la fecha`} />
             </div>
+            <HistoricoAnios
+              titulo="📊 Histórico por año"
+              filas={historicoAnio.map((h) => ({ anio: h.anio, total: h.total }))}
+              anioActual={resumen.comparativoAnual.anioActual}
+            />
             <div className="rounded-xl bg-white/15 p-4 backdrop-blur">
               <p className="text-xs font-medium uppercase tracking-wide text-red-100">🗓️ Acumulado del mes</p>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-2">
@@ -147,6 +157,11 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
               </div>
               <DeltaBadge valor={resumen.comparativoMensual.variacion} etiqueta={`vs. mes ${resumen.comparativoMensual.anioAnterior}`} />
             </div>
+            <HistoricoAnios
+              titulo={`📊 Histórico de ${NOMBRES_MES[resumen.comparativoMensual.mes - 1]}`}
+              filas={historicoMes.map((h) => ({ anio: h.anio, total: h.total }))}
+              anioActual={resumen.comparativoMensual.anioActual}
+            />
           </div>
 
           {resumen.recordSlot?.esNuevoRecord && (
@@ -278,6 +293,46 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
           )}
         </section>
       </div>
+    </div>
+  )
+}
+
+/** Cuadro compacto con el total de cada año disponible (mismo criterio de corte que la
+ * tarjeta grande de al lado), para que el lector vea de un vistazo todo el histórico, no
+ * solo el año inmediatamente anterior. */
+function HistoricoAnios({
+  titulo,
+  filas,
+  anioActual,
+}: {
+  titulo: string
+  filas: { anio: number; total: number }[]
+  anioActual: number
+}) {
+  const ordenadas = [...filas].sort((a, b) => b.anio - a.anio)
+  return (
+    <div className="rounded-xl bg-white/10 p-4 backdrop-blur">
+      <p className="mb-2 text-xs font-medium uppercase tracking-wide text-red-100">{titulo}</p>
+      {ordenadas.length === 0 ? (
+        <p className="text-xs text-red-100/70">Sin histórico todavía.</p>
+      ) : (
+        <ul className="space-y-1">
+          {ordenadas.map((f) => {
+            const esActual = f.anio === anioActual
+            return (
+              <li key={f.anio} className="flex items-center justify-between gap-2 text-sm">
+                <span className={esActual ? 'font-semibold text-white' : 'text-red-100/80'}>
+                  {f.anio}
+                  {esActual ? ' (en curso)' : ''}
+                </span>
+                <span className={`tabular-nums ${esActual ? 'font-bold text-white' : 'text-red-100/80'}`}>
+                  {formatNumero(f.total)}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+      )}
     </div>
   )
 }
