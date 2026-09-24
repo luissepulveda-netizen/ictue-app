@@ -217,6 +217,34 @@ export function comparativoMesTodosLosAnios(reuniones: ReunionAgregada[], areaId
   })
 }
 
+/** Total real de cada año, sin cortar por fecha ni cantidad de reuniones — para listados
+ * puramente históricos donde cada año ya terminado debe verse completo (el año en curso
+ * queda parcial de forma natural, simplemente porque todavía no existen reuniones
+ * futuras en los datos). `areaId` null suma todas las áreas. */
+export function totalesPorAnioCompleto(reuniones: ReunionAgregada[], areaId: string | null): { anio: number; total: number }[] {
+  const mapa = new Map<number, number>()
+  for (const r of reuniones) {
+    const cant = valorReunion(r, areaId)
+    if (cant === null) continue
+    mapa.set(r.anio, (mapa.get(r.anio) ?? 0) + cant)
+  }
+  return [...mapa.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([anio, total]) => ({ anio, total }))
+}
+
+/** Total real de un mes específico (p.ej. septiembre) en cada año, sin la "misma cantidad
+ * de reuniones" que aplica `comparativoMesTodosLosAnios` — para listados puramente
+ * históricos donde cada año ya terminado debe verse completo. `areaId` null suma todas
+ * las áreas. */
+export function totalesPorMesCompleto(reuniones: ReunionAgregada[], areaId: string | null, mes: number): PuntoAnioMes[] {
+  const anios = [...new Set(reuniones.map((r) => r.anio))].sort((a, b) => a - b)
+  return anios.map((anio) => {
+    const { total, usadas } = totalMesTruncado(reuniones, areaId, anio, mes, null)
+    return { anio, total, reunionesUsadas: usadas, truncado: false }
+  })
+}
+
 export interface TotalAnio {
   anio: number
   total: number

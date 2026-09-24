@@ -6,13 +6,13 @@ import { Cargando, ErrorCarga } from '../components/EstadoCarga'
 import DeltaBadge from '../components/DeltaBadge'
 import {
   agruparReuniones,
-  comparativoMesTodosLosAnios,
   idAreaPrincipal,
   instantesConDato,
   rankingExpositores,
   resumenDeInstante,
   serieMensualTodosLosAnios,
-  totalesPorAnioHastaFecha,
+  totalesPorAnioCompleto,
+  totalesPorMesCompleto,
 } from '../lib/aggregate'
 import { formatFechaCorta, formatFechaLarga, formatHora, formatNumero, capitalizar, NOMBRES_DIA_SEMANA, NOMBRES_MES } from '../lib/format'
 import { generarAnalisisInstante } from '../lib/insights'
@@ -67,8 +67,8 @@ export default function Dashboard({ enlaceExplorar = true }: { enlaceExplorar?: 
     reunionesMinimas: 5,
   })
 
-  const historicoAnio = totalesPorAnioHastaFecha(reuniones, null, resumen.fecha)
-  const historicoMes = comparativoMesTodosLosAnios(reuniones, null, resumen.comparativoMensual.mes)
+  const historicoAnio = totalesPorAnioCompleto(reuniones, null)
+  const historicoMes = totalesPorMesCompleto(reuniones, null, resumen.comparativoMensual.mes)
 
   return (
     <div className="space-y-6">
