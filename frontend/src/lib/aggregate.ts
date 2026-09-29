@@ -709,15 +709,42 @@ function grupoDia(r: ReunionAgregada): GrupoDia | null {
  * su propia curva por año. Se excluyen lunes, miércoles, viernes y sábado (eventos
  * puntuales: conferencias, vigilias, etc., no forman parte del calendario regular). Las
  * reuniones de domingo por la mañana (09:00, 11:00 y/o 11:30 según el año) se suman entre
- * sí y se muestran como una sola curva "Domingo 11:00". `minimoOcurrencias` descarta
- * grupos con muy pocos datos históricos. `areaId` null suma todas las áreas. */
+ * sí y se muestran como una sola curva "Domingo 11:00".
+ *
+ * Dentro de martes/jueves/domingo-mañana también puede caer un evento puntual (ej. una
+ * conferencia de varios días con sesiones a las 10:00/12:00/18:00, o un culto especial de
+ * madrugada a las 06:00) que por coincidencia cae ese mismo día de la semana — si se
+ * fusionara sin más, inflaría artificialmente esa semana muy por sobre el resto (pasó de
+ * verdad: una conferencia de agosto con 4 sesiones el mismo jueves sumaba >13.000
+ * asistentes en una sola semana). Por eso cada `hora` específica solo se fusiona si
+ * aparece con regularidad real (al menos `minimoOcurrencias` fechas distintas en TODO el
+ * histórico, sin importar el área elegida) — una hora que solo aparece 1-5 veces en años
+ * se descarta como puntual, aunque su día de la semana sí sea uno de los 3 regulares.
+ * `areaId` null suma todas las áreas. */
 export function seriesPorSlotTodosLosAnios(reuniones: ReunionAgregada[], areaId: string | null, minimoOcurrencias = 8): SerieSlotMultiAnio[] {
+  // Frecuencia de cada (grupo, hora) en TODO el histórico (cualquier área con dato),
+  // para distinguir horarios recurrentes reales de eventos puntuales que cayeron el
+  // mismo día de la semana.
+  const fechasPorGrupoHora = new Map<string, Set<string>>()
+  for (const r of reuniones) {
+    const tieneDato = [...r.areas.values()].some((a) => a.cantidad !== null)
+    if (!tieneDato) continue
+    const grupo = grupoDia(r)
+    if (!grupo) continue
+    const clave = `${grupo}|${r.hora}`
+    const fechas = fechasPorGrupoHora.get(clave)
+    if (fechas) fechas.add(r.fecha)
+    else fechasPorGrupoHora.set(clave, new Set([r.fecha]))
+  }
+
   const grupos = new Map<GrupoDia, ReunionAgregada[]>()
   for (const r of reuniones) {
     const cant = valorReunion(r, areaId)
     if (cant === null) continue
     const grupo = grupoDia(r)
     if (!grupo) continue
+    const ocurrenciasDeEstaHora = fechasPorGrupoHora.get(`${grupo}|${r.hora}`)?.size ?? 0
+    if (ocurrenciasDeEstaHora < minimoOcurrencias) continue
     const lista = grupos.get(grupo)
     if (lista) lista.push(r)
     else grupos.set(grupo, [r])
