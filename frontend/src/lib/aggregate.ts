@@ -430,6 +430,31 @@ function construirInstantes(reuniones: ReunionAgregada[]): Map<string, Instante>
   return mapa
 }
 
+/** Minutos desde medianoche de una hora "HH:MM:SS" (para comparar cercanía entre horas). */
+function horaAMinutos(hora: string): number {
+  const [h, m] = hora.split(':').map(Number)
+  return h * 60 + m
+}
+
+/** El instante de una fecha específica cuya hora está más cerca de `horaReferencia` (o
+ * `null` si esa fecha no tiene ningún instante). Se usa para "semana pasada": si el
+ * horario se corrió un poco esa semana (ej. 18:30 en vez de 19:30), sigue contando como
+ * la misma reunión en vez de mostrar "sin datos" por una diferencia de hora exacta. */
+function instanteMasCercanoEnFecha(instantes: Map<string, Instante>, fecha: string, horaReferencia: string): Instante | null {
+  let mejor: Instante | null = null
+  let mejorDiff = Infinity
+  const minutosRef = horaAMinutos(horaReferencia)
+  for (const inst of instantes.values()) {
+    if (inst.fecha !== fecha) continue
+    const diff = Math.abs(horaAMinutos(inst.hora) - minutosRef)
+    if (diff < mejorDiff) {
+      mejorDiff = diff
+      mejor = inst
+    }
+  }
+  return mejor
+}
+
 /** Lista de (fecha, hora) con datos, ordenadas ascendente — para el selector del panel. */
 export function instantesConDato(reuniones: ReunionAgregada[]): { fecha: string; hora: string }[] {
   return [...construirInstantes(reuniones).values()]
@@ -587,8 +612,10 @@ export interface ResumenInstante {
 /** Resumen de UN horario específico (p.ej. "domingo 30-08 11:00"): total sumando todas
  * sus áreas, desglose por área, y el total del día completo como dato de contexto.
  * Comparaciones:
- *  - "semana pasada": la misma fecha-7-días a la misma hora (exacto, sin buscar más
- *    atrás si esa semana no hubo reunión).
+ *  - "semana pasada": la reunión de fecha-7-días exacta, sin buscar más atrás si esa
+ *    semana no hubo reunión — pero SIN exigir la misma hora exacta (si ese día tuvo más
+ *    de un horario, se toma el más cercano a la hora actual), porque un horario corrido
+ *    unos minutos/horas una semana puntual no debe mostrarse como "sin datos".
  *  - "comparativo mensual": el acumulado del mes en curso (todas las áreas) contra el
  *    mismo mes del año anterior, truncado a la misma cantidad de reuniones. */
 export function resumenDeInstante(reuniones: ReunionAgregada[], fecha: string, hora: string): ResumenInstante | null {
@@ -598,7 +625,7 @@ export function resumenDeInstante(reuniones: ReunionAgregada[], fecha: string, h
   if (!actual) return null
 
   const fechaSemanaPasada = format(subDays(parseISO(fecha), 7), 'yyyy-MM-dd')
-  const semanaPasada = instantes.get(`${fechaSemanaPasada}|${hora}`) ?? null
+  const semanaPasada = instanteMasCercanoEnFecha(instantes, fechaSemanaPasada, hora)
 
   const totalDelDia = construirTotalesPorDia(reuniones).get(fecha)?.total ?? actual.total
 
