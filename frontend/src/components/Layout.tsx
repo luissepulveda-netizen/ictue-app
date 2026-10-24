@@ -2,14 +2,19 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { LogoConTexto } from './Logo'
 
-const links = [
-  { to: '/', label: 'Inicio', icon: '🏠' },
-  { to: '/ingresar', label: 'Ingresar asistencia', icon: '📝' },
-  { to: '/explorar', label: 'Explorar estadísticas', icon: '📊' },
-]
-
 export default function Layout() {
-  const { cerrarSesion } = useAuth()
+  const { cerrarSesion, perfil, esSuperAdmin } = useAuth()
+
+  const links = [
+    { to: '/', label: 'Inicio', icon: '🏠' },
+    ...(esSuperAdmin || (perfil?.permisos.ingresar ?? true)
+      ? [{ to: '/ingresar', label: 'Ingresar asistencia', icon: '📝' }]
+      : []),
+    ...(esSuperAdmin || (perfil?.permisos.explorar ?? true)
+      ? [{ to: '/explorar', label: 'Explorar estadísticas', icon: '📊' }]
+      : []),
+    ...(esSuperAdmin ? [{ to: '/admin', label: 'Administración', icon: '⚙️' }] : []),
+  ]
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-red-50/60 via-[#faf7f2] to-[#faf7f2]">

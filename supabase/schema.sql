@@ -9,7 +9,11 @@ create extension if not exists pgcrypto;
 create table if not exists public.perfiles (
   id uuid primary key references auth.users(id) on delete cascade,
   nombre text not null,
-  rol text not null default 'pastor', -- 'admin' | 'pastor'
+  rol text not null default 'pastor', -- 'super_admin' | 'admin' | 'pastor' | 'lider'
+  -- Qué secciones de la app puede ver/usar este usuario además de Inicio (que es
+  -- siempre visible). Solo el super_admin puede editar esto (ver Edge Function
+  -- supabase/functions/admin-usuarios). 'super_admin' ignora `permisos` — siempre ve todo.
+  permisos jsonb not null default '{"ingresar": true, "explorar": true}'::jsonb,
   created_at timestamptz not null default now()
 );
 
