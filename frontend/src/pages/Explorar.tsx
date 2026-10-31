@@ -93,9 +93,16 @@ export default function Explorar() {
   const [areaId, setAreaId] = useState<string>(TODAS)
   const [vista, setVista] = useState<Vista>('semanal')
   const [mes, setMes] = useState<number>(new Date().getMonth() + 1)
+  const [textoObservacion, setTextoObservacion] = useState('')
 
   const areaSeleccionada = areaId
   const areaParaFunciones = areaSeleccionada === TODAS ? null : areaSeleccionada
+
+  const reunionesFiltradas = useMemo(() => {
+    const texto = textoObservacion.trim().toLowerCase()
+    if (!texto) return reuniones
+    return reuniones.filter((r) => r.observaciones?.toLowerCase().includes(texto))
+  }, [reuniones, textoObservacion])
 
   if (loading) return <Cargando />
   if (error) return <ErrorCarga mensaje={error} />
@@ -121,6 +128,16 @@ export default function Explorar() {
                 </option>
               ))}
             </select>
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-stone-500">Filtrar por observación de la reunión</label>
+            <input
+              type="text"
+              value={textoObservacion}
+              onChange={(e) => setTextoObservacion(e.target.value)}
+              placeholder="Ej: Conferencia, bautismos…"
+              className="w-56 rounded-lg border border-stone-300 px-3 py-1.5 text-sm outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100"
+            />
           </div>
           {vista === 'mensual' && (
             <div>
@@ -153,16 +170,33 @@ export default function Explorar() {
             </button>
           ))}
         </div>
+
+        {textoObservacion.trim() && (
+          <p className="mt-3 text-xs text-stone-400">
+            {reunionesFiltradas.length} de {reuniones.length} reuniones coinciden con "{textoObservacion.trim()}" en sus
+            observaciones.
+          </p>
+        )}
       </section>
 
       <section className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-        {vista === 'semanal' && <VistaSemanal reuniones={reuniones} areaId={areaParaFunciones} />}
-        {vista === 'pordia' && <VistaPorDia reuniones={reuniones} areaId={areaParaFunciones} />}
-        {vista === 'mensual' && <VistaMensual reuniones={reuniones} areaId={areaParaFunciones} mes={mes} />}
-        {vista === 'acumulado' && <VistaAcumulado reuniones={reuniones} areaId={areaParaFunciones} />}
-        {vista === 'anual' && <VistaAnual reuniones={reuniones} areaId={areaParaFunciones} />}
-        {vista === 'expositores' && (
-          <VistaExpositores reuniones={reuniones} areaPrincipalId={areaPrincipalId} nombreAreaPrincipal={nombreAreaPrincipal} />
+        {reunionesFiltradas.length === 0 ? (
+          <p className="text-sm text-stone-400">Ninguna reunión coincide con ese filtro de observación.</p>
+        ) : (
+          <>
+            {vista === 'semanal' && <VistaSemanal reuniones={reunionesFiltradas} areaId={areaParaFunciones} />}
+            {vista === 'pordia' && <VistaPorDia reuniones={reunionesFiltradas} areaId={areaParaFunciones} />}
+            {vista === 'mensual' && <VistaMensual reuniones={reunionesFiltradas} areaId={areaParaFunciones} mes={mes} />}
+            {vista === 'acumulado' && <VistaAcumulado reuniones={reunionesFiltradas} areaId={areaParaFunciones} />}
+            {vista === 'anual' && <VistaAnual reuniones={reunionesFiltradas} areaId={areaParaFunciones} />}
+            {vista === 'expositores' && (
+              <VistaExpositores
+                reuniones={reunionesFiltradas}
+                areaPrincipalId={areaPrincipalId}
+                nombreAreaPrincipal={nombreAreaPrincipal}
+              />
+            )}
+          </>
         )}
       </section>
     </div>
