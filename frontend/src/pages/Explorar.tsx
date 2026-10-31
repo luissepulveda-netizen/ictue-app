@@ -13,6 +13,7 @@ import {
   YAxis,
 } from 'recharts'
 import { useData } from '../context/DataContext'
+import { useAuth } from '../context/AuthContext'
 import { Cargando, ErrorCarga } from '../components/EstadoCarga'
 import {
   acumuladoTodosLosAnios,
@@ -26,6 +27,7 @@ import {
 } from '../lib/aggregate'
 import { formatFechaCorta, formatNumero } from '../lib/format'
 import { conTitulo } from '../lib/genero'
+import { generarInformeFiestaLuz } from '../lib/informeFiestaLuz'
 
 type Vista = 'semanal' | 'pordia' | 'mensual' | 'acumulado' | 'anual' | 'expositores'
 
@@ -85,6 +87,7 @@ function promedioColumna(filas: Record<string, unknown>[], anio: string): number
 
 export default function Explorar() {
   const { filas, areas, loading, error } = useData()
+  const { esSuperAdmin } = useAuth()
   const reuniones = useMemo(() => agruparReuniones(filas), [filas])
   const areaPrincipalId = useMemo(() => idAreaPrincipal(reuniones), [reuniones])
   const areasActivas = useMemo(() => areas.filter((a) => a.activo), [areas])
@@ -153,6 +156,17 @@ export default function Explorar() {
                   </option>
                 ))}
               </select>
+            </div>
+          )}
+          {esSuperAdmin && (
+            <div className="ml-auto self-end">
+              <button
+                onClick={() => generarInformeFiestaLuz(reuniones)}
+                className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700"
+                title="Genera un PDF de una página con el impacto y crecimiento de Fiesta de la Luz (2023-2026) — solo visible para el super usuario"
+              >
+                📄 Informe Especial
+              </button>
             </div>
           )}
         </div>

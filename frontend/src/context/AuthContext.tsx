@@ -81,8 +81,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
 }
 
+// Valor por defecto para componentes compartidos (ej. Explorar.tsx) que también se
+// montan en la app pública sin login, donde no existe <AuthProvider> — sin sesión, sin
+// perfil, nunca super_admin.
+const SIN_PROVEEDOR: AuthContextValue = {
+  session: null,
+  perfil: null,
+  cargando: false,
+  esSuperAdmin: false,
+  cerrarSesion: async () => {},
+}
+
 export function useAuth() {
   const ctx = useContext(AuthContext)
-  if (!ctx) throw new Error('useAuth debe usarse dentro de <AuthProvider>')
-  return ctx
+  return ctx ?? SIN_PROVEEDOR
 }
