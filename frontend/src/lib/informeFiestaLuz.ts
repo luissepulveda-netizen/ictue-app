@@ -6,6 +6,9 @@
 // ASISTENCIA_ESTIMADA_HOY) y lo marca claramente como estimado en todo el informe — apenas
 // se ingrese la asistencia real del día, el botón "Informe Especial" vuelve a generar el
 // PDF con el número real, sin tocar este código.
+//
+// El encabezado reutiliza la identidad visual de la app (degradado rojo→naranja del hero,
+// logo circular de ICTUE) — ver LOOK_AND_FEEL.md.
 import jsPDF from 'jspdf'
 import type { ReunionAgregada } from './aggregate'
 import { formatNumero } from './format'
@@ -15,7 +18,9 @@ import { formatNumero } from './format'
 const ASISTENCIA_ESTIMADA_HOY = 7500
 const ANIOS = [2023, 2024, 2025, 2026]
 
-const ROJO: [number, number, number] = [220, 38, 38]
+const ROJO: [number, number, number] = [220, 38, 38] // red-600
+const NARANJA: [number, number, number] = [234, 88, 12] // orange-600 — extremo del degradado del hero
+const ROJO_CLARO: [number, number, number] = [254, 226, 226] // red-100, para texto secundario sobre el header
 const AMBAR: [number, number, number] = [180, 83, 9]
 const AMBAR_CLARO: [number, number, number] = [254, 243, 199]
 const GRIS: [number, number, number] = [120, 113, 108]
@@ -93,10 +98,67 @@ function construirDatos(reuniones: ReunionAgregada[]) {
   return { datos, totalesIglesia, crecimientos, impactos }
 }
 
+/** Carga una imagen del /public como `HTMLImageElement`, lista para `doc.addImage()`. */
+function cargarImagen(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image()
+    img.onload = () => resolve(img)
+    img.onerror = () => resolve(null) // sin logo no se rompe el informe, solo se omite
+    img.src = src
+  })
+}
+
+/** Rectángulo relleno con un degradado horizontal lineal entre dos colores (jsPDF no
+ * soporta degradados nativos: se simula con muchas franjas verticales angostas). */
+function dibujarDegradado(
+  doc: jsPDF,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  colorA: [number, number, number],
+  colorB: [number, number, number],
+) {
+  const pasos = 90
+  const pasoW = w / pasos
+  for (let i = 0; i < pasos; i++) {
+    const t = i / (pasos - 1)
+    const r = Math.round(colorA[0] + (colorB[0] - colorA[0]) * t)
+    const g = Math.round(colorA[1] + (colorB[1] - colorA[1]) * t)
+    const b = Math.round(colorA[2] + (colorB[2] - colorA[2]) * t)
+    doc.setFillColor(r, g, b)
+    doc.rect(x + i * pasoW, y, pasoW + 0.6, h, 'F')
+  }
+}
+
+/** Logo recortado en círculo (mismo tratamiento que `rounded-full object-cover` en la
+ * app, para disimular el fondo cuadriculado del jpg fuera del círculo). */
+function dibujarLogoCircular(doc: jsPDF, img: HTMLImageElement, cx: number, cy: number, r: number) {
+  doc.saveGraphicsState()
+  doc.setFillColor(255, 255, 255)
+  doc.circle(cx, cy, r, 'F')
+  doc.circle(cx, cy, r, null)
+  doc.clip()
+  doc.discardPath()
+  doc.addImage(img, 'JPEG', cx - r, cy - r, r * 2, r * 2)
+  doc.restoreGraphicsState()
+}
+
+/** Encabezado de sección: barra roja de acento + título — reemplaza el antiguo bloque
+ * gris plano por algo más cercano a las tarjetas de la app. */
+function tituloSeccion(doc: jsPDF, texto: string, x: number, y: number) {
+  doc.setFillColor(...ROJO)
+  doc.rect(x, y - 4.2, 1.3, 5.6, 'F')
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(11.5)
+  doc.setTextColor(...TEXTO)
+  doc.text(texto, x + 4, y)
+}
+
 function dibujarBarras(doc: jsPDF, x: number, y: number, w: number, h: number, datos: DatoAnual[]) {
   const max = Math.max(...datos.map((d) => d.asistentes ?? 0), 1)
   const n = datos.length
-  const gap = 8
+  const gap = 9
   const barW = (w - gap * (n - 1)) / n
   doc.setDrawColor(...GRIS_CLARO)
   doc.setLineWidth(0.2)
@@ -107,55 +169,81 @@ function dibujarBarras(doc: jsPDF, x: number, y: number, w: number, h: number, d
   datos.forEach((d, i) => {
     const bx = x + i * (barW + gap)
     const val = d.asistentes ?? 0
-    const barH = (val / max) * h
+    const barH = Math.max((val / max) * h, 0.1)
     const by = y + h - barH
     if (d.esEstimado) {
       doc.setFillColor(...AMBAR_CLARO)
       doc.setDrawColor(...AMBAR)
       doc.setLineWidth(0.6)
-      doc.rect(bx, by, barW, barH, 'FD')
+      doc.roundedRect(bx, by, barW, barH, 1.4, 1.4, 'FD')
     } else if (d.asistentes !== null) {
-      doc.setFillColor(...ROJO)
-      doc.rect(bx, by, barW, barH, 'F')
+      dibujarDegradado(doc, bx, by, barW, barH, NARANJA, ROJO)
     }
-    doc.setFontSize(9)
+    doc.setFontSize(9.5)
     doc.setFont('helvetica', 'bold')
     doc.setTextColor(...(d.esEstimado ? AMBAR : TEXTO))
     if (d.asistentes !== null) {
-      doc.text(formatNumero(val) + (d.esEstimado ? ' (est.)' : ''), bx + barW / 2, by - 2, { align: 'center' })
+      doc.text(formatNumero(val) + (d.esEstimado ? ' (est.)' : ''), bx + barW / 2, by - 2.2, { align: 'center' })
     } else {
       doc.setFont('helvetica', 'italic')
+      doc.setFontSize(9)
       doc.setTextColor(...GRIS)
       doc.text('sin evento', bx + barW / 2, y + h - 2, { align: 'center' })
     }
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(9)
+    doc.setFontSize(9.5)
     doc.setTextColor(...TEXTO)
-    doc.text(String(d.anio), bx + barW / 2, y + h + 6, { align: 'center' })
+    doc.text(String(d.anio), bx + barW / 2, y + h + 6.5, { align: 'center' })
   })
 }
 
 /** Genera el PDF de una página y lo descarga en el navegador. */
-export function generarInformeFiestaLuz(reuniones: ReunionAgregada[]): void {
+export async function generarInformeFiestaLuz(reuniones: ReunionAgregada[]): Promise<void> {
   const { datos, totalesIglesia, crecimientos, impactos } = construirDatos(reuniones)
+  const logo = await cargarImagen('/logo-ictue.jpg')
+
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
   const M = 16
   const W = 210 - M * 2
-  let y = M
+  let y: number
 
-  // --- Encabezado ---
+  // --- Encabezado de marca (degradado + logo, igual que el hero de la app) ---
+  const HEADER_H = 26
+  dibujarDegradado(doc, 0, 0, 210, HEADER_H, ROJO, NARANJA)
+  if (logo) dibujarLogoCircular(doc, logo, M + 8, HEADER_H / 2, 8)
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(18)
-  doc.setTextColor(...ROJO)
-  doc.text('Informe Especial — Fiesta de la Luz (2023–2026)', M, y)
-  y += 6
-  doc.setFont('helvetica', 'italic')
+  doc.setFontSize(14)
+  doc.setTextColor(255, 255, 255)
+  doc.text('ICTUE', M + (logo ? 20 : 0), HEADER_H / 2 - 1.5)
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(8)
+  doc.setTextColor(...ROJO_CLARO)
+  doc.text('Iglesia Cristo Tu Única Esperanza', M + (logo ? 20 : 0), HEADER_H / 2 + 3.5)
+
+  doc.setFont('helvetica', 'bold')
   doc.setFontSize(9)
-  doc.setTextColor(...GRIS)
+  doc.setTextColor(255, 255, 255)
+  doc.text('INFORME ESPECIAL', 210 - M, 10, { align: 'right' })
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  doc.setTextColor(...ROJO_CLARO)
   const hoy = new Date()
   const fechaGen = hoy.toLocaleDateString('es-CL', { day: '2-digit', month: 'long', year: 'numeric' })
+  doc.text(fechaGen, 210 - M, 15, { align: 'right' })
+
+  y = HEADER_H + 9
+
+  // --- Título del informe ---
+  doc.setFont('helvetica', 'bold')
+  doc.setFontSize(17)
+  doc.setTextColor(...ROJO)
+  doc.text('Fiesta de la Luz 2023–2026', M, y)
+  y += 5.5
+  doc.setFont('helvetica', 'italic')
+  doc.setFontSize(8.5)
+  doc.setTextColor(...GRIS)
   doc.text(
-    `Generado el ${fechaGen} · impacto medido como % de la asistencia total de la iglesia (todas las áreas) en la ventana agosto-octubre de cada año.`,
+    'Impacto y crecimiento del evento, año a año, frente a la asistencia total de la iglesia (todas las áreas) en la ventana agosto-octubre de cada año.',
     M,
     y,
     { maxWidth: W },
@@ -165,77 +253,75 @@ export function generarInformeFiestaLuz(reuniones: ReunionAgregada[]): void {
   const tieneEstimado = datos.some((d) => d.esEstimado)
   if (tieneEstimado) {
     doc.setFillColor(...AMBAR_CLARO)
-    doc.rect(M, y, W, 7, 'F')
+    doc.roundedRect(M, y, W, 7.5, 1.5, 1.5, 'F')
     doc.setFont('helvetica', 'bold')
-    doc.setFontSize(9)
+    doc.setFontSize(8.5)
     doc.setTextColor(...AMBAR)
     doc.text(
-      `⚠ La asistencia de ${datos.find((d) => d.esEstimado)?.anio} es un valor ESTIMADO (${formatNumero(ASISTENCIA_ESTIMADA_HOY)}) mientras se ingresa el dato real del día — este informe se actualiza solo al volver a generarlo.`,
-      M + 2,
-      y + 4.8,
-      { maxWidth: W - 4 },
+      `AVISO: la asistencia de ${datos.find((d) => d.esEstimado)?.anio} es un valor ESTIMADO (${formatNumero(ASISTENCIA_ESTIMADA_HOY)}) mientras se ingresa el dato real del día — este informe se actualiza solo al volver a generarlo.`,
+      M + 3,
+      y + 5,
+      { maxWidth: W - 6 },
     )
-    y += 11
+    y += 11.5
   } else {
-    y += 4
+    y += 3
   }
 
   // --- KPIs ---
-  const kpiY = y
-  const kpiH = 20
+  const kpiY = y;
+  const kpiH = 21
   const kpiW = (W - 9) / 4
   datos.forEach((d, i) => {
     const kx = M + i * (kpiW + 3)
     doc.setFillColor(...(d.esEstimado ? AMBAR_CLARO : GRIS_CLARO))
-    doc.rect(kx, kpiY, kpiW, kpiH, 'F')
+    doc.roundedRect(kx, kpiY, kpiW, kpiH, 2, 2, 'F')
+    doc.setFillColor(...(d.esEstimado ? AMBAR : ROJO))
+    doc.rect(kx, kpiY, kpiW, 1.3, 'F')
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(15)
     doc.setTextColor(...(d.esEstimado ? AMBAR : ROJO))
-    doc.text(d.asistentes !== null ? formatNumero(d.asistentes) : '—', kx + kpiW / 2, kpiY + 9, { align: 'center' })
+    doc.text(d.asistentes !== null ? formatNumero(d.asistentes) : '—', kx + kpiW / 2, kpiY + 11, { align: 'center' })
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8)
     doc.setTextColor(...GRIS)
-    doc.text(`${d.anio}${d.esEstimado ? ' (estimado)' : d.asistentes === null ? ' (sin evento)' : ''}`, kx + kpiW / 2, kpiY + 15.5, {
+    doc.text(`${d.anio}${d.esEstimado ? ' (estimado)' : d.asistentes === null ? ' (sin evento)' : ''}`, kx + kpiW / 2, kpiY + 17, {
       align: 'center',
     })
   })
-  y = kpiY + kpiH + 10
+  y = kpiY + kpiH + 11
 
   // --- Gráfico de barras ---
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(11)
-  doc.setTextColor(...TEXTO)
-  doc.text('Crecimiento de la asistencia, año a año', M, y)
-  y += 6
+  tituloSeccion(doc, 'Crecimiento de la asistencia, año a año', M, y)
+  y += 7
   dibujarBarras(doc, M, y, W, 42, datos)
-  y += 42 + 12
+  y += 42 + 13
 
   // --- Tabla ---
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(11)
-  doc.text('Detalle por año', M, y)
-  y += 5
+  tituloSeccion(doc, 'Detalle por año', M, y)
+  y += 6
   const cols = [
-    { label: 'Año', w: 16 },
-    { label: 'Fecha', w: 26 },
-    { label: 'Asistentes', w: 28 },
-    { label: 'Crecim. vs. último año con dato', w: 46 },
-    { label: 'Iglesia ago-oct (todas las áreas)', w: 48 },
-    { label: '% Impacto', w: W - 16 - 26 - 28 - 46 - 48 },
+    { label: 'Año', w: 15 },
+    { label: 'Fecha', w: 24 },
+    { label: 'Asistentes', w: 26 },
+    { label: 'Crecim. vs. último año con dato', w: 45 },
+    { label: 'Iglesia ago-oct (todas las áreas)', w: 44 },
+    { label: 'Impacto', w: W - 15 - 24 - 26 - 45 - 44 },
   ]
   let cx = M
   doc.setFillColor(...ROJO)
-  doc.rect(M, y, W, 7, 'F')
+  doc.roundedRect(M, y, W, 9, 1.3, 1.3, 'F')
+  doc.rect(M, y + 4.5, W, 4.5, 'F') // cuadra las esquinas inferiores con la fila de abajo
   doc.setFont('helvetica', 'bold')
-  doc.setFontSize(8)
+  doc.setFontSize(7.8)
   doc.setTextColor(255, 255, 255)
   cols.forEach((c) => {
-    doc.text(c.label, cx + 2, y + 4.8, { maxWidth: c.w - 3 })
+    doc.text(c.label, cx + 2, y + 5.6, { maxWidth: c.w - 3 })
     cx += c.w
   })
-  y += 7
+  y += 9
   datos.forEach((d, i) => {
-    const rowH = 7
+    const rowH = 7.2
     if (i % 2 === 1) {
       doc.setFillColor(...GRIS_CLARO)
       doc.rect(M, y, W, rowH, 'F')
@@ -255,19 +341,16 @@ export function generarInformeFiestaLuz(reuniones: ReunionAgregada[]): void {
       impacto !== null && impacto !== undefined ? `${(impacto * 100).toFixed(2)}%` : '—',
     ]
     cols.forEach((c, j) => {
-      doc.text(vals[j], cx + 2, y + 4.8, { maxWidth: c.w - 3 })
+      doc.text(vals[j], cx + 2, y + 4.9, { maxWidth: c.w - 3 })
       cx += c.w
     })
     y += rowH
   })
-  y += 10
+  y += 11
 
   // --- Conclusión dinámica ---
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(11)
-  doc.setTextColor(...TEXTO)
-  doc.text('Lectura del informe', M, y)
-  y += 6
+  tituloSeccion(doc, 'Lectura del informe', M, y)
+  y += 7
 
   const d2023 = datos.find((d) => d.anio === 2023)!
   const d2024 = datos.find((d) => d.anio === 2024)!
@@ -280,7 +363,7 @@ export function generarInformeFiestaLuz(reuniones: ReunionAgregada[]): void {
   if (d2023.asistentes !== null && d2024.asistentes !== null) {
     const g = pct(d2023.asistentes, d2024.asistentes)!
     frases.push(
-      `Fiesta de la Luz nació fuerte: de 2023 a 2024 la asistencia creció ${(g * 100).toFixed(1)}% (${formatNumero(d2023.asistentes)} → ${formatNumero(d2024.asistentes)}).`,
+      `Fiesta de la Luz nació fuerte: de 2023 a 2024 la asistencia creció ${(g * 100).toFixed(1)}% (de ${formatNumero(d2023.asistentes)} a ${formatNumero(d2024.asistentes)} asistentes).`,
     )
   }
   frases.push('2025 queda como un vacío real en el histórico: no se realizó el evento, o no se registró su asistencia.')
@@ -310,19 +393,22 @@ export function generarInformeFiestaLuz(reuniones: ReunionAgregada[]): void {
     y += lineas.length * 4.6 + 2
   }
 
-  y += 2
-  doc.setDrawColor(...GRIS_CLARO)
-  doc.line(M, y, M + W, y)
-  y += 5
+  // --- Pie de página ---
+  const footerY = 289
+  dibujarDegradado(doc, 0, footerY, 210, 1.2, ROJO, NARANJA)
   doc.setFont('helvetica', 'italic')
-  doc.setFontSize(7.5)
+  doc.setFontSize(7)
   doc.setTextColor(...GRIS)
   doc.text(
     'Nota metodológica: el histórico de asistencia de la app comienza el 06-08-2023, por eso el "impacto" se mide en la ventana agosto-octubre (el único tramo con datos completos en los 4 años) y no sobre el año calendario completo.',
     M,
-    y,
-    { maxWidth: W },
+    footerY + 4.5,
+    { maxWidth: W - 30 },
   )
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  doc.setTextColor(...ROJO)
+  doc.text('Asistencia ICTUE', 210 - M, footerY + 4.5, { align: 'right' })
 
   doc.save(`Informe_Especial_FiestaDeLaLuz_2023-2026.pdf`)
 }
