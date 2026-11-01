@@ -28,6 +28,7 @@ import {
 import { formatFechaCorta, formatNumero } from '../lib/format'
 import { conTitulo } from '../lib/genero'
 import { generarInformeFiestaLuz } from '../lib/informeFiestaLuz'
+import { generarInformeAnual } from '../lib/informeAnual'
 
 type Vista = 'semanal' | 'pordia' | 'mensual' | 'acumulado' | 'anual' | 'expositores'
 
@@ -159,7 +160,14 @@ export default function Explorar() {
             </div>
           )}
           {esSuperAdmin && (
-            <div className="ml-auto self-end">
+            <div className="ml-auto flex gap-2 self-end">
+              <button
+                onClick={() => generarInformeAnual(reuniones)}
+                className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700"
+                title="Genera un PDF de 5 páginas con el balance del año, el análisis FODA y recomendaciones pastorales — solo visible para el super usuario"
+              >
+                📄 Informe Anual Pastoral
+              </button>
               <button
                 onClick={() => generarInformeFiestaLuz(reuniones)}
                 className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700"
