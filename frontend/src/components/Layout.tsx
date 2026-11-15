@@ -1,19 +1,16 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { NOMBRE_ROL, PORTAL_URL } from '../lib/acceso'
 import { LogoConTexto } from './Logo'
 
 export default function Layout() {
-  const { cerrarSesion, perfil, esSuperAdmin } = useAuth()
+  const { cerrarSesion, perfil } = useAuth()
 
+  // Usuarios y auditoría se gestionan en el Portal ICTUE (acceso único)
   const links = [
     { to: '/', label: 'Inicio', icon: '🏠' },
-    ...(esSuperAdmin || (perfil?.permisos.ingresar ?? true)
-      ? [{ to: '/ingresar', label: 'Ingresar asistencia', icon: '📝' }]
-      : []),
-    ...(esSuperAdmin || (perfil?.permisos.explorar ?? true)
-      ? [{ to: '/explorar', label: 'Explorar estadísticas', icon: '📊' }]
-      : []),
-    ...(esSuperAdmin ? [{ to: '/admin', label: 'Administración', icon: '⚙️' }] : []),
+    ...(perfil?.permisos.ingresar ? [{ to: '/ingresar', label: 'Ingresar asistencia', icon: '📝' }] : []),
+    ...(perfil?.permisos.explorar ? [{ to: '/explorar', label: 'Explorar estadísticas', icon: '📊' }] : []),
   ]
 
   return (
@@ -21,12 +18,27 @@ export default function Layout() {
       <header className="sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
           <LogoConTexto subtitle="Estadística de reuniones" />
-          <button
-            onClick={cerrarSesion}
-            className="rounded-lg px-3 py-1.5 text-sm font-medium text-stone-500 hover:bg-stone-100 hover:text-stone-700"
-          >
-            Cerrar sesión
-          </button>
+          <div className="flex min-w-0 items-center gap-2">
+            {perfil && (
+              <div className="hidden min-w-0 text-right sm:block">
+                <p className="truncate text-sm font-semibold text-stone-800">{perfil.nombre}</p>
+                <p className="text-xs text-stone-500">{NOMBRE_ROL[perfil.rol]}</p>
+              </div>
+            )}
+            <a
+              href={PORTAL_URL}
+              title="Volver al Portal ICTUE (todas las aplicaciones)"
+              className="rounded-full bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 ring-1 ring-red-200 hover:bg-red-100"
+            >
+              ← Portal
+            </a>
+            <button
+              onClick={cerrarSesion}
+              className="rounded-lg px-3 py-1.5 text-sm font-medium text-stone-500 hover:bg-stone-100 hover:text-stone-700"
+            >
+              Salir
+            </button>
+          </div>
         </div>
         <nav className="mx-auto flex max-w-6xl gap-1 px-4 pb-2">
           {links.map((l) => (

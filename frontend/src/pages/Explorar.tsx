@@ -88,7 +88,7 @@ function promedioColumna(filas: Record<string, unknown>[], anio: string): number
 
 export default function Explorar() {
   const { filas, areas, loading, error } = useData()
-  const { esSuperAdmin } = useAuth()
+  const { perfil } = useAuth()
   const reuniones = useMemo(() => agruparReuniones(filas), [filas])
   const areaPrincipalId = useMemo(() => idAreaPrincipal(reuniones), [reuniones])
   const areasActivas = useMemo(() => areas.filter((a) => a.activo), [areas])
@@ -159,19 +159,19 @@ export default function Explorar() {
               </select>
             </div>
           )}
-          {esSuperAdmin && (
+          {perfil?.permisos.informes && (
             <div className="ml-auto flex gap-2 self-end">
               <button
                 onClick={() => generarInformeAnual(reuniones)}
                 className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700"
-                title="Genera un PDF de 5 páginas con el balance del año, el análisis FODA y recomendaciones pastorales — solo visible para el super usuario"
+                title="Genera un PDF de 5 páginas con el balance del año, el análisis FODA y recomendaciones pastorales — superusuario, administrador y visualizador"
               >
                 📄 Informe Anual Pastoral
               </button>
               <button
                 onClick={() => generarInformeFiestaLuz(reuniones)}
                 className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700"
-                title="Genera un PDF de una página con el impacto y crecimiento de Fiesta de la Luz (2023-2026) — solo visible para el super usuario"
+                title="Genera un PDF de una página con el impacto y crecimiento de Fiesta de la Luz (2023-2026) — superusuario, administrador y visualizador"
               >
                 📄 Informe Especial
               </button>
