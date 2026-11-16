@@ -50,8 +50,10 @@ async function adoptarSesionDelPortal() {
   if (!m) return
   history.replaceState(null, '', window.location.pathname + window.location.search)
   try {
-    const d = JSON.parse(atob(decodeURIComponent(m[1]))) as { a: string; r: string }
-    await supabase.auth.setSession({ access_token: d.a, refresh_token: d.r })
+    // t: llave de un solo uso → sesión propia e independiente del Portal (a/r: método anterior)
+    const d = JSON.parse(atob(decodeURIComponent(m[1]))) as { t?: string; a?: string; r?: string }
+    if (d.t) await supabase.auth.verifyOtp({ token_hash: d.t, type: 'magiclink' })
+    else if (d.a && d.r) await supabase.auth.setSession({ access_token: d.a, refresh_token: d.r })
   } catch {
     // Enlace incompleto: se pedirá entrar de nuevo por el Portal
   }
