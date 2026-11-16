@@ -128,7 +128,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cargando,
       esSuperAdmin: perfil?.rol === 'superusuario',
       cerrarSesion: async () => {
-        if (!usarFixture) await supabase.auth.signOut()
+        // Solo esta aplicación (scope local): sin esto, Supabase cierra TODAS las sesiones, incluida la del Portal
+        if (!usarFixture) await supabase.auth.signOut({ scope: 'local' })
         window.location.href = PORTAL_URL
       },
     }),
