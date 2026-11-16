@@ -44,8 +44,16 @@ function permisosDe(rol: RolIctue, areas: string[]): Permisos {
 const ROLES_VALIDOS = Object.keys(NOMBRE_ROL) as RolIctue[]
 const usarFixture = import.meta.env.VITE_USE_FIXTURE === 'true'
 
-/** Toma la sesión que entrega el Portal (#sso=…) y borra el fragmento del historial. */
-async function adoptarSesionDelPortal() {
+/**
+ * Toma la sesión que entrega el Portal (#sso=…) y borra el fragmento del historial.
+ * Se canjea UNA sola vez por carga de página, aunque el proveedor se monte dos veces.
+ */
+let canjeDelPortal: Promise<void> | null = null
+function adoptarSesionDelPortal() {
+  canjeDelPortal ??= canjear()
+  return canjeDelPortal
+}
+async function canjear() {
   const m = window.location.hash.match(/^#sso=(.+)$/)
   if (!m) return
   history.replaceState(null, '', window.location.pathname + window.location.search)
@@ -76,16 +84,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     let vivo = true
+    let dejarDeEscuchar = () => {}
     adoptarSesionDelPortal().then(async () => {
       const { data } = await supabase.auth.getSession()
       if (!vivo) return
       setSession(data.session)
       if (!data.session) setCargando(false)
+      // Se escuchan los cambios recién ahora: escuchar desde el inicio hace que
+      // Supabase avise "sin sesión" mientras se canjea la llave del Portal.
+      const { data: listener } = supabase.auth.onAuthStateChange((_evento, s) => setSession(s))
+      dejarDeEscuchar = () => listener.subscription.unsubscribe()
     })
-    const { data: listener } = supabase.auth.onAuthStateChange((_evento, s) => setSession(s))
     return () => {
       vivo = false
-      listener.subscription.unsubscribe()
+      dejarDeEscuchar()
     }
   }, [])
 
