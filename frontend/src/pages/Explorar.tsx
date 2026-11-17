@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -29,6 +29,7 @@ import { formatFechaCorta, formatNumero } from '../lib/format'
 import { conTitulo } from '../lib/genero'
 import { generarInformeFiestaLuz } from '../lib/informeFiestaLuz'
 import { generarInformeAnual } from '../lib/informeAnual'
+import { registrar } from '../lib/auditoria'
 
 type Vista = 'semanal' | 'pordia' | 'mensual' | 'acumulado' | 'anual' | 'expositores'
 
@@ -97,6 +98,16 @@ export default function Explorar() {
   const [areaId, setAreaId] = useState<string>(TODAS)
   const [vista, setVista] = useState<Vista>('semanal')
   const [mes, setMes] = useState<number>(new Date().getMonth() + 1)
+
+  // Auditoría: cada análisis consultado (vista y área), al dejar de cambiarlos
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const nombreVista = VISTAS.find((v) => v.id === vista)?.label ?? vista
+      const nombreArea = areaId === TODAS ? 'todas las áreas' : (areas.find((a) => a.id === areaId)?.nombre ?? 'un área')
+      registrar('consulta.explorar_vista', `Consultó «${nombreVista}» · ${nombreArea}`)
+    }, 1200)
+    return () => clearTimeout(t)
+  }, [vista, areaId, areas])
   const [textoObservacion, setTextoObservacion] = useState('')
 
   const areaSeleccionada = areaId
@@ -162,14 +173,20 @@ export default function Explorar() {
           {perfil?.permisos.informes && (
             <div className="ml-auto flex gap-2 self-end">
               <button
-                onClick={() => generarInformeAnual(reuniones)}
+                onClick={() => {
+                  registrar('exportar.informe_anual', 'Generó el Informe Anual Pastoral (PDF)')
+                  generarInformeAnual(reuniones)
+                }}
                 className="flex items-center gap-1.5 rounded-lg bg-red-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-red-700"
                 title="Genera un PDF de 5 páginas con el balance del año, el análisis FODA y recomendaciones pastorales — superusuario, administrador y visualizador"
               >
                 📄 Informe Anual Pastoral
               </button>
               <button
-                onClick={() => generarInformeFiestaLuz(reuniones)}
+                onClick={() => {
+                  registrar('exportar.informe_especial', 'Generó el Informe Especial Fiesta de la Luz (PDF)')
+                  generarInformeFiestaLuz(reuniones)
+                }}
                 className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-sm font-semibold text-white hover:bg-amber-700"
                 title="Genera un PDF de una página con el impacto y crecimiento de Fiesta de la Luz (2023-2026) — superusuario, administrador y visualizador"
               >

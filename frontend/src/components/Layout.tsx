@@ -1,10 +1,19 @@
-import { NavLink, Outlet } from 'react-router-dom'
+import { useEffect } from 'react'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { NOMBRE_ROL, PORTAL_URL } from '../lib/acceso'
+import { registrar } from '../lib/auditoria'
 import { LogoConTexto } from './Logo'
 
 export default function Layout() {
   const { cerrarSesion, perfil } = useAuth()
+  const { pathname } = useLocation()
+
+  // Auditoría: cada pantalla consultada
+  useEffect(() => {
+    const pantalla = pathname.startsWith('/ingresar') ? ['consulta.ingresar', 'Abrió Ingresar asistencia'] : pathname.startsWith('/explorar') ? ['consulta.explorar', 'Abrió Explorar estadísticas'] : ['consulta.inicio', 'Abrió el inicio de Estadística Conteo']
+    registrar(pantalla[0], pantalla[1])
+  }, [pathname])
 
   // Usuarios y auditoría se gestionan en el Portal ICTUE (acceso único)
   const links = [
@@ -33,7 +42,10 @@ export default function Layout() {
               ← Portal
             </a>
             <button
-              onClick={cerrarSesion}
+              onClick={() => {
+                registrar('sesion.cerrar', 'Salió de Estadística Conteo')
+                cerrarSesion()
+              }}
               className="rounded-lg px-3 py-1.5 text-sm font-medium text-stone-500 hover:bg-stone-100 hover:text-stone-700"
             >
               Salir
